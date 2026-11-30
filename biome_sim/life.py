@@ -11,7 +11,8 @@ from math import hypot, sin, tau
 from biome_sim.core.prng import Mulberry32
 from biome_sim.habitat import Cell, Habitat
 from biome_sim.observations import HISTORY_SECONDS, SAMPLE_SECONDS, Observation
-from biome_sim.weather import Weather
+from biome_sim.pollination import Pollination
+from biome_sim.weather import Weather, daylight
 
 STEP = 0.125  # Simulated seconds per tick.
 SEASON_LENGTH = 180.0
@@ -247,6 +248,10 @@ class LifeSimulation:
         if populate:
             self._populate()
             self._place_shelters(seed)
+        occupied = (
+            frozenset(self.plants) | self.burrows | self.dens | habitat.freshwater
+        )
+        self.pollination = Pollination(habitat, seed, occupied, populate=populate)
         founders = Counter(animal.species for animal in self.animals.values())
         self._record_observation(founders)
 
@@ -422,6 +427,9 @@ class LifeSimulation:
             ):
                 self.stats.carrots_rotted += 1
 
+        self.pollination.step(
+            STEP, warmth, moisture_offset, self.weather.rain, daylight(self.time)
+        )
         population: Counter[Species] = Counter()
         occupants: dict[Cell, list[Animal]] = defaultdict(list)
         due: list[Animal] = []

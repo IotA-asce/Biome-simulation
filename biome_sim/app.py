@@ -69,6 +69,7 @@ def _run(initial_seed: int | None, *, hidden: bool) -> None:
     vegetation_visible = True
     history_visible = False
     selected: int | None = None
+    hive_cursor = -1
     elapsed = 0.0
     speed = 1
     speeds = {pygame.K_1: 1, pygame.K_2: 4, pygame.K_3: 12}
@@ -95,6 +96,7 @@ def _run(initial_seed: int | None, *, hidden: bool) -> None:
                     life = LifeSimulation(Habitat.from_terrain(terrain), seed)
                     scene.load_world(terrain, vegetation, life)
                     selected, following, elapsed = None, False, 0.0
+                    hive_cursor = -1
                     pick = None
                     center()
                     clock.tick()
@@ -126,6 +128,13 @@ def _run(initial_seed: int | None, *, hidden: bool) -> None:
                             )
                     else:
                         center()
+                elif key == pygame.K_b and life.pollination.hives:
+                    hives = sorted(life.pollination.hives)
+                    hive_cursor = (hive_cursor + 1) % len(hives)
+                    x, z = life.habitat.position(hives[hive_cursor])
+                    cam.target = x, terrain.surface_height(x, z) + 0.85, z
+                    cam.distance, cam.pitch = 10.0, 0.42
+                    selected, following = None, False
                 elif key == pygame.K_h:
                     history_visible = not history_visible
                 elif key == pygame.K_g:

@@ -28,7 +28,7 @@ from biome_sim.render.models import (
 )
 from biome_sim.terrain.terrain import Terrain
 from biome_sim.vegetation.vegetation import VegetationField
-from biome_sim.weather import Weather
+from biome_sim.weather import DAY_CYCLE_SECONDS, Weather, daylight
 
 
 class Batch:
@@ -189,8 +189,8 @@ class Scene:
 
     def _camera(self, frame: CameraFrame, time: float, weather: Weather) -> None:
         projection = (2 * frame.f / frame.w, 2 * frame.f / frame.h, frame.near)
-        phase = (time / 260.0) * tau + 1.0
-        sun_power = (0.48 + 0.48 * sin(phase)) * (1 - 0.64 * weather.rain)
+        phase = (time / DAY_CYCLE_SECONDS) * tau + 1.0
+        sun_power = daylight(time) * (1 - 0.64 * weather.rain)
         sun = normalize(
             -0.62 + 0.17 * cos(phase),
             0.38 + 0.31 * sin(phase),

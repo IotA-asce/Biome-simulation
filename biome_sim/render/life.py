@@ -7,6 +7,7 @@ from collections import Counter
 import pygame
 
 from biome_sim.life import CarrotStage, Death, LifeSimulation, Sex, Species
+from biome_sim.pollination import Bloom
 
 CARROT_COLORS = {
     CarrotStage.GROWING: (168, 222, 99),
@@ -38,7 +39,7 @@ def _panel(
         panel,
         (
             screen.get_width() - width - 12 if align_right else 12,
-            12 if align_right or not right else 166,
+            12 if align_right or not right else 192,
         ),
     )
 
@@ -64,6 +65,8 @@ def draw_life_hud(
     stages = Counter(p.stage for p in sim.plants.values())
     dead = sum(sim.stats.deaths.values())
     hunts = sim.stats.deaths[Species.RABBIT, Death.PREDATION]
+    meadow = sim.pollination
+    blooms = sum(flower.stage == Bloom.OPEN for flower in meadow.flowers.values())
     _panel(
         screen,
         font,
@@ -92,6 +95,10 @@ def draw_life_hud(
             (
                 f"Burrow visits {sim.stats.burrow_visits}  ·  Den litters {sim.stats.den_litters}",
                 muted,
+            ),
+            (
+                f"Wildflowers {blooms} open  ·  Bees {len(meadow.workers)}  ·  Pollinations {meadow.transfers}",
+                (225, 197, 235),
             ),
         ],
     )
@@ -142,7 +149,7 @@ def draw_life_hud(
         _panel(screen, font, rows, right=True)
 
     controls = (
-        "Space pause  ·  1/2/3 speed  ·  . step  ·  Click/Tab inspect  ·  F follow  ·  H history  ·  R new seed",
+        "Space pause  ·  1/2/3 speed  ·  . step  ·  Click/Tab inspect  ·  F follow  ·  B hives  ·  H history  ·  R new seed",
         "Drag/Arrows orbit  ·  Wheel zoom  ·  V vegetation  ·  U underwater  ·  G wireframe  ·  P render scale",
     )
     for i, label in enumerate(controls):

@@ -24,6 +24,7 @@ Omit `--seed` to generate a new world at launch. A seed reproduces the terrain, 
 | `F` | Follow the selected animal or return to the habitat if none is selected |
 | `Space` / `.` | Pause or resume / advance one tick while paused |
 | `1` / `2` / `3` | Run at 1×, 4×, or 12× speed |
+| `B` | Focus the camera on the next beehive |
 | `H` | Show or hide recent population and weather history |
 | `R` | Generate a new seeded ecosystem |
 | `V` / `G` | Toggle decorative vegetation / wireframe |
@@ -39,6 +40,7 @@ The 3D renderer uses shared depth for terrain, plants, and wildlife. The sky and
 
 Press `H` to chart living rabbits and foxes, ripe carrots, and rainfall over the last twelve simulated minutes. The sample interval is two simulated seconds.
 
+- **Wildflowers and bees** support each other. In warm, bright weather, workers carry pollen between flowers and bring nectar home. Pollinated blooms can seed nearby soil, and stocked hives can hatch workers. Bees return to shelter in rain or darkness.
 - **Weather** alternates between clear periods, rain, and dry spells. Soil stays wetter for a time after rain ends. Wet and dry periods change which carrot patches can grow, and dry spells make foxes thirstier.
 - **Carrots** grow in fertile patches where elevation, slope, and soil moisture are suitable. Seasonal warmth and moisture control germination and growth. Green shoots mature into orange carrots, which stay edible for 34 simulated seconds before turning brown and rotting. Harvested and rotted patches can grow again from their seed banks.
 - **Rabbits** hop across connected land, seek ripe carrots when hungry, and flee nearby foxes. Boldness affects when they flee, while speed, endurance, and metabolism shape how they move and how often they need food.

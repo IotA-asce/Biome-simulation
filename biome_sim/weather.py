@@ -3,9 +3,16 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from math import exp
+from math import exp, sin, tau
 
 from biome_sim.core.prng import Mulberry32
+
+
+DAY_CYCLE_SECONDS = 260.0
+
+
+def daylight(time: float) -> float:
+    return 0.48 + 0.48 * sin(time / DAY_CYCLE_SECONDS * tau + 1.0)
 
 
 class Condition(StrEnum):

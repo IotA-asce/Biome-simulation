@@ -8,6 +8,7 @@ from math import atan2, cos, hypot, pi, sin, sqrt
 
 from biome_sim.core.prng import Mulberry32
 from biome_sim.life import RULES, Action, Animal, CarrotStage, LifeSimulation, Species
+from biome_sim.render.meadow import draw_meadow_models
 from biome_sim.render.mesh import Instance, Vec3
 from biome_sim.terrain.terrain import Terrain
 from biome_sim.vegetation.vegetation import VegetationField, VegKind
@@ -390,6 +391,7 @@ def life_geometry(sim: LifeSimulation, terrain: Terrain, elapsed: float) -> Part
             continue
         pose = motion(sim, animal, terrain, elapsed)
         animal_parts(parts, animal, pose, terrain, sim.time + elapsed)
+    draw_meadow_models(parts, sim.pollination, terrain, sim.time + elapsed, elapsed)
     return parts
 
 
@@ -448,7 +450,7 @@ def vegetation_geometry(
 ) -> Parts:
     parts: Parts = defaultdict(list)
     rng = Mulberry32(terrain.params.seed ^ 0x4A37391F)
-    entrances = sim.burrows | sim.dens
+    entrances = sim.burrows | sim.dens | sim.pollination.hives.keys()
     for v in vegetation.instances:
         x, _, z = v.pos
         y = terrain.surface_height(x, z)
