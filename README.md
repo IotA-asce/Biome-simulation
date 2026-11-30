@@ -46,6 +46,12 @@ Open the viewer paused at a precise point in a seeded run, or report the same st
 .venv/bin/python main.py --seed 2026 --at 1800 --report
 ```
 
+Compare several seeds at the same simulated time in a terminal table. Add `--report` to include the initial counts, observed peaks, first sampled disappearances, and full final metrics as JSON. The comparison samples every two simulated seconds and defaults to ten simulated minutes.
+
+```bash
+.venv/bin/python main.py --compare 2026,7,42,8080 --at 600
+```
+
 ## 3D view
 
 The 3D renderer uses shared depth for terrain, plants, and wildlife. The sky and water move with simulated time, and the sun casts shadows across the island. Clouds move with the weather, foliage sways in gusts, and rain darkens the ground. The night sky has stars and a moon. The 3D image uses anti-aliasing while HUD text stays sharp. Wind and rain have a soundscape, active hives buzz nearby, and animal footfalls are audible when following at 1× or 4× speed. Use `Tab` and `F` to watch a rabbit push off and land on uneven ground, or follow a fox as its legs bend around planted paws. `P` adjusts the 3D scene resolution while keeping the inspector sharp.
