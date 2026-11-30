@@ -75,6 +75,14 @@ def report(sim: LifeSimulation, seed: int) -> dict[str, object]:
             "den_litters": sim.stats.den_litters,
             "burrow_litters": sim.stats.burrow_litters,
         },
+        "carrion": {
+            "available": sum(
+                len(portions) for portions in sim.carrion.remains.values()
+            ),
+            "scavenged": sim.carrion.scavenged,
+            "decomposed": sim.carrion.decomposed,
+            "enriched_carrot_patches": len(sim.carrion.fertility),
+        },
         "drinks": sim.stats.drinks,
         "weather": {
             "condition": sim.weather.condition,

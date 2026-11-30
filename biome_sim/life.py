@@ -10,6 +10,7 @@ from math import hypot, sin, tau
 
 from biome_sim.core.prng import Mulberry32
 from biome_sim.habitat import Cell, Habitat
+from biome_sim.nutrients import CarrionCycle
 from biome_sim.observations import HISTORY_SECONDS, SAMPLE_SECONDS, Observation
 from biome_sim.pollination import Pollination
 from biome_sim.weather import Weather, daylight
@@ -34,7 +35,7 @@ class CarrotPatch:
     progress: float = 0.0
     dormancy: float = 0.0
 
-    def advance(self, moisture: float, warmth: float) -> bool:
+    def advance(self, moisture: float, warmth: float, fertility: float = 0.0) -> bool:
         """Advance the patch and report once when a ripe carrot rots."""
         if self.stage == CarrotStage.SEED:
             self.dormancy = max(0.0, self.dormancy - STEP)
@@ -42,7 +43,11 @@ class CarrotPatch:
                 self.stage = CarrotStage.GROWING
         elif self.stage == CarrotStage.GROWING:
             if 0.33 <= moisture <= 0.90 and warmth >= 0.18:
-                self.progress += STEP * (0.50 + warmth + min(moisture, 0.68))
+                self.progress += (
+                    STEP
+                    * (0.50 + warmth + min(moisture, 0.68))
+                    * (1 + 0.55 * fertility)
+                )
                 if self.progress >= 25.0:
                     self.stage = CarrotStage.RIPE
                     self.progress = 0.0
@@ -81,6 +86,8 @@ class Action(StrEnum):
     ROAM = "roaming"
     FORAGE = "seeking carrots"
     HUNT = "hunting rabbits"
+    SCAVENGE = "seeking carrion"
+    EAT_CARRION = "eating carrion"
     STALK = "stalking rabbit"
     FLEE = "fleeing fox"
     DRINK = "seeking water"
@@ -241,6 +248,7 @@ class LifeSimulation:
         self.ticks = 0
         self.animals: dict[int, Animal] = {}
         self.plants: dict[Cell, CarrotPatch] = {}
+        self.carrion = CarrionCycle(habitat)
         self.stats = LifeStats()
         self.history: deque[Observation] = deque(
             maxlen=HISTORY_SECONDS // SAMPLE_SECONDS + 1
@@ -426,9 +434,12 @@ class LifeSimulation:
         self.weather.step(STEP, warmth)
         warmth += self.weather.warmth_delta
         moisture_offset = 0.10 * sin(phase + 1.7) + self.weather.moisture_delta
+        self.carrion.step(STEP, warmth, self.weather.rain, self.plants)
         for cell, plant in self.plants.items():
             if plant.advance(
-                self.habitat.land[cell].moisture + moisture_offset, warmth
+                self.habitat.land[cell].moisture + moisture_offset,
+                warmth,
+                self.carrion.fertility.get(cell, 0.0),
             ):
                 self.stats.carrots_rotted += 1
 
@@ -485,6 +496,12 @@ class LifeSimulation:
     def _kill(self, animal: Animal, cause: Death) -> None:
         del self.animals[animal.id]
         self.stats.deaths[animal.species, cause] += 1
+        if (
+            animal.species == Species.RABBIT
+            and cause != Death.PREDATION
+            and not animal.sheltered
+        ):
+            self.carrion.leave_remains(animal.cell)
 
     def _advance_animal(self, animal: Animal) -> Death | None:
         rules = RULES[animal.species]
@@ -642,6 +659,17 @@ class LifeSimulation:
             if animal.urge >= 0.70 and animal.hunger < 0.56 and animal.thirst < 0.56:
                 looking_for_mate = True
                 if self._seek_mate(animal, occupants, population):
+                    return None
+
+            if self.carrion.remains:
+                remains = self._route(cell, 8, self.carrion.remains.__contains__)
+                if remains == cell and self.carrion.consume(cell):
+                    animal.hunger = max(0.0, animal.hunger - 0.32)
+                    animal.weight = min(1.70, animal.weight + 0.085)
+                    animal.action, animal.busy = Action.EAT_CARRION, 1.6
+                    return None
+                if remains is not None and remains != cell:
+                    self._move(animal, remains, Action.SCAVENGE)
                     return None
 
             def senses_prey(target: Cell) -> bool:

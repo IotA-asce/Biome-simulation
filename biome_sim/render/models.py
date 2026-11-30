@@ -122,7 +122,7 @@ def animal_parts(
     ground = terrain.surface_height(pose.x, pose.z)
     y0 = ground + pose.rise
     moving = animal.next_cell is not None
-    grazing = animal.action in (Action.EAT, Action.WATER)
+    grazing = animal.action in (Action.EAT, Action.EAT_CARRION, Action.WATER)
     stalking = animal.action == Action.STALK
     body = (0.68, 0.59, 0.48) if rabbit else (0.72, 0.24, 0.075)
     back = (0.50, 0.42, 0.32) if rabbit else (0.61, 0.18, 0.07)
@@ -386,6 +386,21 @@ def life_geometry(sim: LifeSimulation, terrain: Terrain, elapsed: float) -> Part
                     a,
                 )
             )
+    for cell in sim.carrion.remains:
+        x, z = sim.habitat.position(cell)
+        y = terrain.surface_height(x, z)
+        yaw = cell[0] * 0.77 + cell[1] * 1.33
+        parts["rock"].append(
+            Instance((x, y + 0.15, z), (0.29, 0.19, 0.49), (0.39, 0.31, 0.23), yaw)
+        )
+        parts["rock"].append(
+            Instance(
+                (x + sin(yaw) * 0.32, y + 0.14, z + cos(yaw) * 0.32),
+                (0.19, 0.17, 0.23),
+                (0.51, 0.42, 0.32),
+                yaw,
+            )
+        )
     for animal in sim.animals.values():
         if animal.sheltered:
             continue

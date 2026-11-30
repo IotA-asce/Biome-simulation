@@ -35,7 +35,7 @@ def _panel(
     pygame.draw.rect(panel, (13, 21, 24, 227), panel.get_rect(), border_radius=7)
     for i, label in enumerate(labels):
         panel.blit(label, (11, 9 + i * line_height))
-    align_right = right and screen.get_width() >= 680
+    align_right = right and screen.get_width() >= 790
     screen.blit(
         panel,
         (
@@ -94,7 +94,7 @@ def draw_life_hud(
                 FOX_COLOR,
             ),
             (
-                f"{sim.stats.carrots_eaten} carrots eaten  ·  {hunts} hunts  ·  {sim.stats.drinks} drinks  ·  {dead} deaths",
+                f"Carrots eaten {sim.stats.carrots_eaten}  ·  Hunts {hunts}  ·  Scavenged {sim.carrion.scavenged}  ·  Drinks {sim.stats.drinks}  ·  Deaths {dead}",
                 muted,
             ),
             (
