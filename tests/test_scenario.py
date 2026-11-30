@@ -1,6 +1,6 @@
 from biome_sim.habitat import Habitat
 from biome_sim.life import LifeSimulation, Species
-from biome_sim.replay import advance_to, report, ticks_at
+from biome_sim.replay import advance_to, build_world, report, ticks_at
 from biome_sim.scenario import Scenario
 from biome_sim.terrain.terrain import Terrain, TerrainParams
 from biome_sim.weather import Condition
@@ -42,3 +42,30 @@ def test_extended_drought_and_bee_absence_last_as_documented() -> None:
     advance_to(no_bees, ticks_at("180"))
     assert not no_bees.pollination.workers and no_bees.pollination.transfers == 0
     assert report(no_bees, 2026)["scenario"] == "no-bees"
+
+
+def test_no_birds_preserves_fish_founders_and_prevents_coastal_predation() -> None:
+    _, natural = build_world(42)
+    _, birdless = build_world(42, Scenario.NO_BIRDS)
+    assert natural.coastal and birdless.coastal and birdless.aquatic is not None
+    assert natural.aquatic.schools == birdless.aquatic.schools
+    assert [c.nest for c in natural.coastal.colonies] == [
+        c.nest for c in birdless.coastal.colonies
+    ]
+    assert natural.animals == birdless.animals
+    advance_to(birdless, ticks_at("150"))
+    assert all(not colony.birds for colony in birdless.coastal.colonies)
+    assert not birdless.aquatic.caught and birdless.aquatic.births > 0
+
+
+def test_permanent_water_keeps_pool_basins_dry_without_changing_founders() -> None:
+    _, natural = build_world(2026)
+    _, dry = build_world(2026, Scenario.PERMANENT_WATER)
+    assert natural.animals == dry.animals and natural.plants == dry.plants
+    assert natural.habitat.freshwater == dry.habitat.freshwater
+    assert natural.pools.basins.keys() == dry.pools.basins.keys()
+    advance_to(dry, ticks_at("66"))
+    assert dry.weather.moisture_delta > 0
+    assert dry.pools.basins and all(not b.fill for b in dry.pools.basins.values())
+    assert not dry.pools.active and not dry.pools.fed_soil and not dry.pools.drinks
+    assert dry.stats.drinks > 0

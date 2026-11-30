@@ -58,7 +58,7 @@ Compare several seeds at the same simulated time in a terminal table. Add `--rep
 .venv/bin/python main.py --compare 2026,7,42,8080 --at 600
 ```
 
-Use `--scenario` to change one starting condition while keeping the rest of the seeded setup comparable. `natural` is the default. `drought` starts with 105 seconds of dry weather and low rain pools, `no-foxes` removes the founding foxes, and `no-bees` leaves the wildflowers without pollinators. The selected scenario stays active when regenerating.
+Use `--scenario` to change one starting condition while keeping the rest of the seeded setup comparable. `natural` is the default. `drought` starts with 105 seconds of dry weather and low rain pools, `no-foxes` removes the founding foxes, `no-bees` leaves the wildflowers without pollinators, `no-birds` starts with empty coastal nests, and `permanent-water` keeps rain pools dry so foxes drink only from rivers or springs. The selected scenario stays active when regenerating.
 
 ```bash
 .venv/bin/python main.py --compare 2026,7 --scenario no-foxes --at 600

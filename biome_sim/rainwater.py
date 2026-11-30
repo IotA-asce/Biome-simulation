@@ -35,6 +35,7 @@ class RainPools:
         self.active: set[Cell] = set()
         self.fed_soil: dict[Cell, float] = {}
         self.drinks = 0
+        self._enabled = True
         if terrain is None:
             return
 
@@ -70,7 +71,7 @@ class RainPools:
         self._refresh()
 
     def step(self, dt: float, rain: float, dry: float, warmth: float) -> bool:
-        if not self.basins:
+        if not self._enabled or not self.basins:
             return False
         change = dt * (rain * 0.067 - 0.0034 - warmth * 0.004 - dry * 0.008)
         for basin in self.basins.values():
@@ -82,6 +83,13 @@ class RainPools:
             basin.fill = 0.16
         self.active.clear()
         self._refresh()
+
+    def disable(self) -> None:
+        self._enabled = False
+        for basin in self.basins.values():
+            basin.fill = 0.0
+        self.active.clear()
+        self.fed_soil.clear()
 
     def drink(self, cell: Cell) -> bool:
         """Spend a drink from an active pool and report a change in route availability."""

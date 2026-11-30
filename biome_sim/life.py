@@ -329,6 +329,11 @@ class LifeSimulation:
             self.pollination.workers.clear()
             for hive in self.pollination.hives.values():
                 hive.stores = 0.0
+        elif scenario == Scenario.NO_BIRDS and self.coastal is not None:
+            for colony in self.coastal.colonies:
+                colony.birds.clear()
+        elif scenario == Scenario.PERMANENT_WATER:
+            self.pools.disable()
         self._water_routes = self._freshwater_routes()
         founders = Counter(animal.species for animal in self.animals.values())
         self._record_observation(founders)
