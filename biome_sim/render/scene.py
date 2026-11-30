@@ -104,6 +104,7 @@ class Scene:
         self.shadow_texture.repeat_x = self.shadow_texture.repeat_y = False
         self.shadow_texture.filter = (gl.NEAREST, gl.NEAREST)
         self.shadow = ctx.framebuffer(depth_attachment=self.shadow_texture)
+        self._shadow_frame: tuple[float, bool, bool, float, float] | None = None
         self.ctx.gc_mode = "auto"
         self.meshes = {
             "body": sphere(),
@@ -134,6 +135,7 @@ class Scene:
     def load_world(
         self, terrain: Terrain, vegetation: VegetationField, sim: LifeSimulation
     ) -> None:
+        self._shadow_frame = None
         if self.ground is not None:
             self.ground.release()
         if self.height_map is not None:
@@ -291,13 +293,12 @@ class Scene:
         # All three render passes use identical geometry and the same interpolated pose.
         size = (max(1, round(window[0] * scale)), max(1, round(window[1] * scale)))
         self._allocate(size, window)
+        show_fish = underwater or frame.cam_pos[1] < 0
+        time = sim.time + elapsed
         self._upload(
-            self.dynamic,
-            life_geometry(
-                sim, terrain, elapsed, underwater=underwater or frame.cam_pos[1] < 0
-            ),
+            self.dynamic, life_geometry(sim, terrain, elapsed, underwater=show_fish)
         )
-        self._camera(frame, sim.time + elapsed, sim.weather)
+        self._camera(frame, time, sim.weather)
         self.program["selected_id"].value = selected or 0
         self.program["underwater"].value = underwater
         self.hud.use(1)
@@ -320,12 +321,21 @@ class Scene:
             picked = int.from_bytes(raw, "little") or None
             self.program["selected_id"].value = picked or 0
 
-        # Bind a different texture while writing the shadow attachment.
-        self.height_map.use(2)
-        self.shadow.use()
-        self.shadow.clear(depth=1.0)
-        self.program["pass_type"].value = 1
-        self._world(show_vegetation)
+        shadow_frame = (
+            time,
+            show_vegetation,
+            show_fish,
+            sim.weather.rain,
+            sim.weather.dry,
+        )
+        if self._shadow_frame != shadow_frame:
+            # Bind a different texture while writing the shadow attachment.
+            self.height_map.use(2)
+            self.shadow.use()
+            self.shadow.clear(depth=1.0)
+            self.program["pass_type"].value = 1
+            self._world(show_vegetation)
+            self._shadow_frame = shadow_frame
         self.shadow_texture.use(2)
         self.target.use()
         self.target.clear()

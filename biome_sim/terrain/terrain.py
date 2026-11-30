@@ -421,8 +421,9 @@ class Terrain:
         fz = max(0.0, min(limit, (z / p.size + 0.5) * limit))
         col, row = min(limit - 1, int(fx)), min(limit - 1, int(fz))
         u, v = fx - col, fz - row
-        a, b = self._heights[row][col:col + 2]
-        c, d = self._heights[row + 1][col:col + 2]
+        first, second = self._heights[row], self._heights[row + 1]
+        a, b = first[col], first[col + 1]
+        c, d = second[col], second[col + 1]
         if (row + col) % 2 == 0:
             if u >= v:
                 return a + (b - a) * u + (d - b) * v

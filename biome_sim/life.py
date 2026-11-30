@@ -480,12 +480,15 @@ class LifeSimulation:
         population: Counter[Species] = Counter()
         occupants: dict[Cell, list[Animal]] = defaultdict(list)
         due: list[Animal] = []
+        foxes: list[Animal] = []
         for animal in tuple(self.animals.values()):
             death = self._advance_animal(animal)
             if death is not None:
                 self._kill(animal, death)
                 continue
             population[animal.species] += 1
+            if animal.species == Species.FOX:
+                foxes.append(animal)
             occupants[animal.cell].append(animal)
             if animal.mate_traits is not None and animal.gestation <= 0:
                 due.append(animal)
@@ -496,7 +499,7 @@ class LifeSimulation:
                 and animal.next_cell is None
                 and animal.busy <= 0
             ):
-                prey = self._decide(animal, occupants, population)
+                prey = self._decide(animal, occupants, population, foxes)
                 if prey is not None:
                     occupants[prey.cell].remove(prey)
                     population[Species.RABBIT] -= 1
@@ -617,12 +620,12 @@ class LifeSimulation:
     ) -> Cell | None:
         if matches(start):
             return start
+        if radius <= 0:
+            return None
         seen = {start}
         queue = deque([(start, start, 0)])
         while queue:
             cell, first, distance = queue.popleft()
-            if distance >= radius:
-                continue
             for neighbor in self.habitat.land[cell].neighbors:
                 if neighbor in seen or (
                     distance == 0
@@ -634,7 +637,8 @@ class LifeSimulation:
                 if matches(neighbor):
                     return direction
                 seen.add(neighbor)
-                queue.append((neighbor, direction, distance + 1))
+                if distance + 1 < radius:
+                    queue.append((neighbor, direction, distance + 1))
         return None
 
     def _decide(
@@ -642,13 +646,14 @@ class LifeSimulation:
         animal: Animal,
         occupants: dict[Cell, list[Animal]],
         population: Counter[Species],
+        foxes: list[Animal],
     ) -> Animal | None:
         cell = animal.cell
         neighbors = self.habitat.land[cell].neighbors
         rabbit = animal.species == Species.RABBIT
         if animal.sheltered:
             return None
-        if rabbit and self._avoid_foxes(animal, occupants):
+        if rabbit and self._avoid_foxes(animal, occupants, foxes):
             return None
 
         if (
@@ -859,26 +864,21 @@ class LifeSimulation:
             return True
         return False
 
-    def _avoid_foxes(self, animal: Animal, occupants: dict[Cell, list[Animal]]) -> bool:
+    def _avoid_foxes(
+        self, animal: Animal, occupants: dict[Cell, list[Animal]], foxes: list[Animal]
+    ) -> bool:
+        if not foxes and animal.action != Action.SEEK_BURROW:
+            return False
         cell = animal.cell
         neighbors = self.habitat.land[cell].neighbors
         fear = 2 if animal.traits.boldness >= 0.60 else 3
         threats = [
-            (c, r)
-            for c in range(cell[0] - fear, cell[0] + fear + 1)
-            for r in range(cell[1] - fear, cell[1] + fear + 1)
-            if abs(c - cell[0]) + abs(r - cell[1]) <= fear
-            and any(
-                other.species == Species.FOX
-                and not other.sheltered
-                and (
-                    other.action != Action.STALK
-                    or abs(c - cell[0]) + abs(r - cell[1]) <= fear - 1
-                )
-                for other in occupants.get((c, r), ())
-            )
+            fox.cell
+            for fox in foxes
+            if not fox.sheltered
+            and abs(cell[0] - fox.cell[0]) + abs(cell[1] - fox.cell[1])
+            <= fear - (fox.action == Action.STALK)
         ]
-
         if not threats and animal.action != Action.SEEK_BURROW:
             return False
 
