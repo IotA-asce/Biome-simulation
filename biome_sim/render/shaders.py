@@ -158,6 +158,26 @@ void main() {
         frag = vec4(mix(ocean,haze,horizon), underwater ? 0.34 : 1.0);
         return;
     }
+    if (mode == 4) {
+        vec2 uv = world.xz / terrain_size + 0.5;
+        float g = float(terrain_grid);
+        float floor = texture(height_map, (uv * (g - 1.0) + 0.5) / g).r;
+        float depth = max(0.0, world.y-floor);
+        vec2 p = world.xz;
+        float wave_x = 0.035*cos(p.x*3.1+p.y*1.2-time*1.6);
+        float wave_z = 0.035*sin(p.y*3.7-p.x*.7+time*1.2);
+        n = normalize(vec3(wave_x,1.0,wave_z));
+        vec3 view = normalize(eye-world);
+        float grazing = pow(1.0-abs(dot(view,n)), 3.0);
+        float glitter = pow(max(0.0, dot(reflect(-sun_direction,n),view)), 39.0);
+        float shallow = 1.0-smoothstep(.01,.26,depth);
+        vec3 bank = vec3(.36,.35,.21)*(0.83+0.20*noise(p*4.0));
+        vec3 pool = mix(color,bank,shallow*.68)*(.56+.36*sun_power);
+        pool = mix(pool, haze, .16+.45*grazing);
+        pool += vec3(.85,.78,.56)*glitter*.76*sun_power;
+        frag = vec4(mix(pool,haze,fog),1.0);
+        return;
+    }
     float direct = max(0.0, dot(n,sun_direction));
     float light = .46 + .18 * max(0.0, n.y) + direct * sun_power * (.15 + .56 * shade(n));
     vec3 lit = material * light * vec3(1.08,1.03,.93);

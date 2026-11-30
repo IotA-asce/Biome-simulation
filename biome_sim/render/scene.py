@@ -9,6 +9,7 @@ import moderngl as gl
 import pygame
 
 from biome_sim.life import LifeSimulation
+from biome_sim.rainwater import BASIN_RADIUS
 from biome_sim.render import shaders
 from biome_sim.render.camera import CameraFrame
 from biome_sim.render.mesh import (
@@ -16,6 +17,7 @@ from biome_sim.render.mesh import (
     cone,
     normalize,
     plane,
+    pool_disc,
     river_mesh,
     sphere,
     terrain_mesh,
@@ -127,6 +129,7 @@ class Scene:
             key: Batch(ctx, self.program, self.meshes[key]) for key in ("body", "rock")
         }
         self.water = Batch(ctx, self.program, plane())
+        self.pools = Batch(ctx, self.program, pool_disc())
         self.ground: Batch | None = None
         self.height_map: gl.Texture | None = None
         self.color: gl.Texture | None = None
@@ -274,6 +277,21 @@ class Scene:
         for batch in self.dynamic.values():
             batch.draw()
 
+    def _draw_pools(self, sim: LifeSimulation) -> None:
+        water = []
+        for cell, basin in sim.pools.basins.items():
+            if basin.fill < 0.04:
+                continue
+            x, z = sim.habitat.position(cell)
+            y = basin.floor + 0.006 + basin.spill_depth * basin.fill
+            water.append(
+                Instance((x, y, z), (BASIN_RADIUS, 1, BASIN_RADIUS), (0.10, 0.30, 0.27))
+            )
+        if water:
+            self.program["mode"].value = 4
+            self.pools.upload(water)
+            self.pools.draw()
+
     def _water(self) -> None:
         self.program["mode"].value = 2
         self.water.draw()
@@ -349,6 +367,7 @@ class Scene:
         self._world(show_vegetation)
         if self.rivers is not None:
             self.rivers.draw()
+        self._draw_pools(sim)
         if wireframe:
             self.program["mode"].value = 3
             self.ctx.wireframe = True

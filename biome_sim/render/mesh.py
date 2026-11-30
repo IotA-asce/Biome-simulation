@@ -106,6 +106,16 @@ def plane() -> tuple[array, array]:
     ), array("I", (0, 2, 1, 0, 3, 2))
 
 
+def pool_disc(sides: int = 36) -> tuple[array, array]:
+    vertices, indices = array("f", (0, 0, 0, 0, 1, 0)), array("I")
+    for i in range(sides):
+        angle = tau * i / sides
+        radius = 0.97 + 0.03 * cos(angle * 3)
+        vertices.extend((radius * cos(angle), 0, radius * sin(angle), 0, 1, 0))
+        indices.extend((0, (i + 1) % sides + 1, i + 1))
+    return vertices, indices
+
+
 def wing_mesh(side: int) -> tuple[array, array]:
     shape = (
         (0, 0.035, 0.24),

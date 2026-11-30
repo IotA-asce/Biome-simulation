@@ -95,6 +95,12 @@ def report(sim: LifeSimulation, seed: int) -> dict[str, object]:
             "enriched_carrot_patches": len(sim.carrion.fertility),
         },
         "drinks": sim.stats.drinks,
+        "rain_pools": {
+            "basins": len(sim.pools.basins),
+            "drinkable": len(sim.pools.active),
+            "drinks": sim.pools.drinks,
+            "fill": [round(basin.fill, 4) for basin in sim.pools.basins.values()],
+        },
         "weather": {
             "condition": sim.weather.condition,
             "soil_moisture_delta": sim.weather.moisture_delta,

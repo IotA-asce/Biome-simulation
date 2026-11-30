@@ -21,6 +21,7 @@ RABBIT_COLOR = (242, 230, 211)
 FOX_COLOR = (250, 120, 64)
 WATER_COLOR = (98, 224, 247)
 BIRD_COLOR = (182, 224, 221)
+POOL_COLOR = (82, 186, 206)
 
 
 def _panel(
@@ -107,6 +108,13 @@ def draw_life_hud(
             (225, 197, 235),
         ),
     ]
+    if sim.pools.basins:
+        rows.append(
+            (
+                f"Rain pools {len(sim.pools.active)} / {len(sim.pools.basins)} drinkable  ·  {sim.pools.drinks} drinks",
+                POOL_COLOR,
+            )
+        )
     if sim.aquatic is not None:
         fish = sum(len(group.fish) for group in sim.aquatic.schools)
         rows.append(
@@ -201,7 +209,7 @@ def draw_life_hud(
         _panel(screen, font, rows, right=True)
 
     controls = (
-        "Space pause  ·  1/2/3 speed  ·  . step  ·  Click/Tab inspect  ·  F follow  ·  B hives  ·  J dive  ·  K birds  ·  H history  ·  M map  ·  N sound  ·  F5 bookmark  ·  R new seed",
+        "Space pause  ·  1/2/3 speed  ·  . step  ·  Click/Tab inspect  ·  F follow  ·  B hives  ·  J dive  ·  K birds  ·  L pools  ·  H history  ·  M map  ·  N sound  ·  F5 bookmark  ·  R new seed",
         "Drag/Arrows orbit  ·  WASD pan  ·  Home overview  ·  Wheel zoom  ·  V vegetation  ·  U underwater  ·  G wireframe  ·  P render scale",
     )
     for i, label in enumerate(controls):

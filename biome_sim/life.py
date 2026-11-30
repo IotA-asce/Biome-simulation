@@ -15,6 +15,7 @@ from biome_sim.habitat import Cell, Habitat
 from biome_sim.nutrients import CarrionCycle
 from biome_sim.observations import HISTORY_SECONDS, SAMPLE_SECONDS, Observation
 from biome_sim.pollination import Bloom, Pollination
+from biome_sim.rainwater import RainPools
 from biome_sim.scenario import Scenario
 from biome_sim.terrain.terrain import Terrain
 from biome_sim.weather import Condition, Weather, daylight
@@ -262,6 +263,7 @@ class LifeSimulation:
         self.animals: dict[int, Animal] = {}
         self.plants: dict[Cell, CarrotPatch] = {}
         self.carrion = CarrionCycle(habitat)
+        self.pools = RainPools(habitat, terrain if populate else None)
         self.aquatic = (
             AquaticLife(terrain, seed) if terrain is not None and populate else None
         )
@@ -278,12 +280,15 @@ class LifeSimulation:
         self.burrows: set[Cell] = set()
         self.dens: set[Cell] = set()
         self._next_id = 1
-        self._water_routes = self._freshwater_routes()
         if populate:
             self._populate()
             self._place_shelters(seed)
         occupied = (
-            frozenset(self.plants) | self.burrows | self.dens | habitat.freshwater
+            frozenset(self.plants)
+            | self.burrows
+            | self.dens
+            | habitat.freshwater
+            | self.pools.basins.keys()
         )
         self.pollination = Pollination(habitat, seed, occupied, populate=populate)
         if scenario == Scenario.NO_FOXES:
@@ -297,10 +302,12 @@ class LifeSimulation:
             self.weather.remaining = 105.0
             self.weather.dry = 0.82
             self.weather.moisture_delta = -0.13
+            self.pools.drain_for_drought()
         elif scenario == Scenario.NO_BEES:
             self.pollination.workers.clear()
             for hive in self.pollination.hives.values():
                 hive.stores = 0.0
+        self._water_routes = self._freshwater_routes()
         founders = Counter(animal.species for animal in self.animals.values())
         self._record_observation(founders)
 
@@ -316,7 +323,7 @@ class LifeSimulation:
 
     def _freshwater_routes(self) -> dict[Cell, Cell]:
         # Multi-source search: each reachable cell points one safe step toward fresh water.
-        queue = deque(sorted(self.habitat.freshwater))
+        queue = deque(sorted(self.habitat.freshwater | self.pools.active))
         routes = {cell: cell for cell in queue}
         while queue:
             cell = queue.popleft()
@@ -337,7 +344,8 @@ class LifeSimulation:
                 patch = CarrotPatch(CarrotStage.GROWING, self._range(0.0, 24.0))
             else:
                 patch = CarrotPatch(dormancy=self._range(0.0, 12.0))
-            self.plants[cell] = patch
+            if cell not in self.pools.basins:
+                self.plants[cell] = patch
         if not self.plants:
             return
         center_x = sum(cell[0] for cell in self.plants) / len(self.plants)
@@ -390,6 +398,7 @@ class LifeSimulation:
             for cell, ground in soils.items()
             if cell not in self.plants
             and cell not in self.habitat.freshwater
+            and cell not in self.pools.basins
             and len(ground.neighbors) >= 2
             and 2.0 <= ground.elevation <= 19
             and ground.slope <= 0.44
@@ -470,10 +479,15 @@ class LifeSimulation:
         self.weather.step(STEP, warmth)
         warmth += self.weather.warmth_delta
         moisture_offset = 0.10 * sin(phase + 1.7) + self.weather.moisture_delta
+        if self.pools.step(STEP, self.weather.rain, self.weather.dry, warmth):
+            self._water_routes = self._freshwater_routes()
+        local_water = self.pools.fed_soil
         self.carrion.step(STEP, warmth, self.weather.rain, self.plants)
         for cell, plant in self.plants.items():
             if plant.advance(
-                self.habitat.land[cell].moisture + moisture_offset,
+                self.habitat.land[cell].moisture
+                + moisture_offset
+                + local_water.get(cell, 0.0),
                 warmth,
                 self.carrion.fertility.get(cell, 0.0),
             ):
@@ -681,6 +695,8 @@ class LifeSimulation:
                 animal.thirst = max(0.0, animal.thirst - 0.65)
                 animal.action, animal.busy = Action.WATER, 1.2
                 self.stats.drinks += 1
+                if self.pools.drink(cell):
+                    self._water_routes = self._freshwater_routes()
                 return None
             if water is not None:
                 self._move(animal, water, Action.DRINK)

@@ -5,7 +5,13 @@ from __future__ import annotations
 import pygame
 
 from biome_sim.life import LifeSimulation, Species
-from biome_sim.render.life import BIRD_COLOR, FOX_COLOR, RABBIT_COLOR, WATER_COLOR
+from biome_sim.render.life import (
+    BIRD_COLOR,
+    FOX_COLOR,
+    POOL_COLOR,
+    RABBIT_COLOR,
+    WATER_COLOR,
+)
 from biome_sim.render.models import motion
 from biome_sim.terrain.terrain import Terrain
 
@@ -107,6 +113,9 @@ class Overview:
             dot(*sim.habitat.position(cell), SHELTER_COLOR, 2)
         for cell in sim.habitat.springs:
             dot(*sim.habitat.position(cell), WATER_COLOR, 3)
+        for cell in sim.pools.basins:
+            color = POOL_COLOR if cell in sim.pools.active else (113, 108, 70)
+            dot(*sim.habitat.position(cell), color, 3)
         for cell in sim.pollination.hives:
             dot(*sim.habitat.position(cell), HIVE_COLOR, 3)
         if sim.coastal is not None:
@@ -138,10 +147,12 @@ class Overview:
         legend = [("Rabbit", RABBIT_COLOR), ("Fox", FOX_COLOR), ("Hive", HIVE_COLOR)]
         if bounds.width >= 188 and sim.coastal and sim.coastal.colonies:
             legend.append(("Nest", BIRD_COLOR))
+        if bounds.width >= 146 and sim.pools.basins:
+            legend.append(("Pool", POOL_COLOR))
+        columns = 3 if len(legend) > 4 else len(legend)
         for i, (text, color) in enumerate(legend):
-            x = i / len(legend)
-            left = bounds.x + round(bounds.width * x)
-            pygame.draw.circle(screen, color, (left + 2, bounds.bottom + 13), 2)
-            screen.blit(
-                font.render(text, True, MAP_LABEL), (left + 7, bounds.bottom + 5)
-            )
+            row, col = divmod(i, columns)
+            left = bounds.x + round(bounds.width * col / columns)
+            top = bounds.bottom + 5 + row * 15
+            pygame.draw.circle(screen, color, (left + 2, top + 8), 2)
+            screen.blit(font.render(text, True, MAP_LABEL), (left + 7, top))

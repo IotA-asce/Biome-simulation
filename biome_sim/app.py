@@ -115,7 +115,7 @@ def _run(
     map_visible = False
     overview: Overview | None = None
     selected: int | None = None
-    hive_cursor = -1
+    hive_cursor = pool_cursor = -1
     school_cursor = -1
     tracked_school: int | None = None
     colony_cursor = -1
@@ -163,7 +163,7 @@ def _run(
                     )
                     scene.load_world(terrain, vegetation, life)
                     selected, following, elapsed = None, False, 0.0
-                    hive_cursor = school_cursor = colony_cursor = -1
+                    hive_cursor = school_cursor = colony_cursor = pool_cursor = -1
                     tracked_school = tracked_colony = None
                     underwater = False
                     overview = None
@@ -233,6 +233,15 @@ def _run(
                     following = underwater = False
                     cam.target = _colony_target(tracked_colony)
                     cam.distance, cam.pitch = 11.8, 0.23
+                elif key == pygame.K_l and life.pools.basins:
+                    sites = list(life.pools.basins)
+                    pool_cursor = (pool_cursor + 1) % len(sites)
+                    cell = sites[pool_cursor]
+                    x, z = life.habitat.position(cell)
+                    cam.target = x, life.pools.basins[cell].floor + 0.15, z
+                    cam.distance, cam.pitch = 10.3, 0.64
+                    tracked_school = tracked_colony = selected = None
+                    following = underwater = False
                 elif key == pygame.K_F5:
                     view = View(
                         cam.target,

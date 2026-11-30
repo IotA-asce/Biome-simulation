@@ -36,6 +36,7 @@ Omit `--seed` to generate a new world at launch. A seed reproduces the terrain, 
 | `U` | Toggle the translucent underwater view |
 | `J` | Dive to and follow the next coastal fish school |
 | `K` | Visit the next coastal bird colony and follow one of its birds |
+| `L` | Visit the next rain-fed pool |
 | `P` | Cycle render scale |
 | `Esc` | Quit |
 
@@ -56,7 +57,7 @@ Compare several seeds at the same simulated time in a terminal table. Add `--rep
 .venv/bin/python main.py --compare 2026,7,42,8080 --at 600
 ```
 
-Use `--scenario` to change one starting condition while keeping the rest of the seeded setup comparable. `natural` is the default. `drought` starts with 105 seconds of dry weather, `no-foxes` removes the founding foxes, and `no-bees` leaves the wildflowers without pollinators. The selected scenario stays active when regenerating.
+Use `--scenario` to change one starting condition while keeping the rest of the seeded setup comparable. `natural` is the default. `drought` starts with 105 seconds of dry weather and low rain pools, `no-foxes` removes the founding foxes, and `no-bees` leaves the wildflowers without pollinators. The selected scenario stays active when regenerating.
 
 ```bash
 .venv/bin/python main.py --compare 2026,7 --scenario no-foxes --at 600
@@ -73,6 +74,7 @@ Press `H` to chart living rabbits and foxes, ripe carrots, and rainfall over the
 - **Coastal birds** nest on the shore above nearby schools, patrol, then dive when hungry. A successful dive takes one live fish. Birds bring their catch back to feed and build up the nest's food for chicks.
 - **Coastal fish** school in three dimensions around renewable algae beds. Nearby fish align, stay together, and keep some space between them. Depth limits keep them between the surface and seabed. Adults can spawn when the feeding ground has reserves.
 - **Wildflowers and bees** support each other. In warm, bright weather, workers carry pollen between flowers and bring nectar home. Pollinated blooms can seed nearby soil, and stocked hives can hatch workers. Bees return to shelter in rain or darkness.
+- **Rain-fed pools** fill in natural lowland basins. The water seeps into nearby carrot patches. Foxes route to the nearest available freshwater source as the pools fill, get used, or dry out. Rivers and springs supply water throughout.
 - **Weather** alternates between clear periods, rain, and dry spells. Soil stays wetter for a time after rain ends. Wet and dry periods change which carrot patches can grow, and dry spells make foxes thirstier.
 - **Carrots** grow in fertile patches where elevation, slope, and soil moisture are suitable. Seasonal warmth and moisture control germination and growth. Green shoots mature into orange carrots, which stay edible for 34 simulated seconds before turning brown and rotting. Harvested and rotted patches can grow again from their seed banks.
 - **Rabbits** hop across connected land, seek ripe carrots when hungry, and flee nearby foxes. Boldness affects when they flee, while speed, endurance, and metabolism shape how they move and how often they need food.

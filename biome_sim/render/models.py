@@ -475,6 +475,7 @@ def vegetation_geometry(
     rng = Mulberry32(terrain.params.seed ^ 0x4A37391F)
     entrances = sim.burrows | sim.dens | sim.pollination.hives.keys()
     nests = [colony.nest for colony in sim.coastal.colonies] if sim.coastal else []
+    basins = [sim.habitat.position(cell) for cell in sim.pools.basins]
     for v in vegetation.instances:
         x, _, z = v.pos
         y = terrain.surface_height(x, z)
@@ -491,6 +492,12 @@ def vegetation_geometry(
             nests
             and y > 0
             and any((x - nx) ** 2 + (z - nz) ** 2 < 18 for nx, _, nz in nests)
+        ):
+            continue
+        if (
+            basins
+            and y > 0
+            and any((x - bx) ** 2 + (z - bz) ** 2 < 6.8 for bx, bz in basins)
         ):
             continue
         if v.kind == VegKind.TREE and y > 0 and not in_patch:
@@ -576,4 +583,32 @@ def vegetation_geometry(
                         -0.34,
                     )
                 )
+    for bx, bz in basins:
+        floor = terrain.surface_height(bx, bz)
+        for i in range(10):
+            angle = i * 2.39996
+            radius = 1.7 + 1.55 * ((i * 7) % 10) / 9
+            x, z = bx + radius * sin(angle), bz + radius * cos(angle)
+            y = terrain.surface_height(x, z)
+            if not floor - 0.15 <= y <= floor + 0.28:
+                continue
+            height = 0.42 + 0.24 * (i % 3) / 2
+            parts["cone"].append(
+                Instance(
+                    (x, y + height * 0.45, z),
+                    (0.043, height * 0.52, 0.043),
+                    (0.33, 0.42, 0.14),
+                    angle,
+                    0.14,
+                )
+            )
+            parts["rock"].append(
+                Instance(
+                    (x + 0.07 * sin(angle), y + height * 0.98, z + 0.07 * cos(angle)),
+                    (0.065, 0.095, 0.062),
+                    (0.36, 0.24, 0.13),
+                    angle,
+                    0.14,
+                )
+            )
     return parts
