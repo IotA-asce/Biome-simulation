@@ -52,6 +52,7 @@ class AquaticLife:
         self.births = 0
         self.deaths = 0
         self.meals = 0
+        self.caught = 0
         self._next_id = 1
         step = max(1, terrain.params.grid // 38)
         points = [
@@ -74,6 +75,15 @@ class AquaticLife:
                 self._spawn(school, self._random(28, 72))
             if len(self.schools) >= 6:
                 break
+
+    def catch(self, school: School, target: Fish) -> bool:
+        for index, fish in enumerate(school.fish):
+            if fish.id == target.id:
+                school.fish.pop(index)
+                self.caught += 1
+                self.deaths += 1
+                return True
+        return False
 
     def _random(self, low: float, high: float) -> float:
         return low + (high - low) * self.rng.random()

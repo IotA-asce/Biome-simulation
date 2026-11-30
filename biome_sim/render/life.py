@@ -6,6 +6,7 @@ from collections import Counter
 
 import pygame
 
+from biome_sim.birds import Colony
 from biome_sim.life import CarrotStage, Death, LifeSimulation, Sex, Species
 from biome_sim.pollination import Bloom
 from biome_sim.scenario import Scenario
@@ -19,6 +20,7 @@ CARROT_COLORS = {
 RABBIT_COLOR = (242, 230, 211)
 FOX_COLOR = (250, 120, 64)
 WATER_COLOR = (98, 224, 247)
+BIRD_COLOR = (182, 224, 221)
 
 
 def _panel(
@@ -41,7 +43,7 @@ def _panel(
         panel,
         (
             screen.get_width() - width - 12 if align_right else 12,
-            12 if align_right or not right else 232,
+            12 if align_right or not right else 252,
         ),
     )
 
@@ -56,6 +58,7 @@ def draw_life_hud(
     selected: int | None,
     following: bool,
     fps: float,
+    tracked_colony: Colony | None = None,
 ) -> None:
     ink = (224, 235, 230)
     muted = (177, 197, 193)
@@ -112,6 +115,14 @@ def draw_life_hud(
                 WATER_COLOR,
             )
         )
+    if sim.coastal is not None:
+        birds = sum(len(colony.birds) for colony in sim.coastal.colonies)
+        rows.append(
+            (
+                f"Coastal birds {birds}  ·  Caught {sim.coastal.catches}  ·  Chicks {sim.coastal.hatches}",
+                BIRD_COLOR,
+            )
+        )
     if sim.scenario != Scenario.NATURAL:
         rows.insert(1, (sim.scenario.label, (240, 205, 131)))
     _panel(screen, font, rows)
@@ -164,8 +175,33 @@ def draw_life_hud(
             )
         _panel(screen, font, rows, right=True)
 
+    elif tracked_colony is not None:
+        bird = tracked_colony.birds[0] if tracked_colony.birds else None
+        colony_size = len(tracked_colony.birds)
+        rows = [
+            (
+                f"Coastal colony  ·  {colony_size} {'bird' if colony_size == 1 else 'birds'}",
+                BIRD_COLOR,
+            ),
+        ]
+        if bird is not None:
+            rows.extend(
+                [
+                    (
+                        f"Bird #{bird.id}  ·  {'Female' if bird.female else 'Male'}  ·  {bird.flight.capitalize()}",
+                        ink,
+                    ),
+                    (
+                        f"Age {bird.age:.0f}s  ·  Hunger {bird.hunger:.0%}"
+                        + ("  ·  Carrying fish" if bird.carrying else ""),
+                        muted,
+                    ),
+                ]
+            )
+        _panel(screen, font, rows, right=True)
+
     controls = (
-        "Space pause  ·  1/2/3 speed  ·  . step  ·  Click/Tab inspect  ·  F follow  ·  B hives  ·  J dive  ·  H history  ·  M map  ·  N sound  ·  F5 bookmark  ·  R new seed",
+        "Space pause  ·  1/2/3 speed  ·  . step  ·  Click/Tab inspect  ·  F follow  ·  B hives  ·  J dive  ·  K birds  ·  H history  ·  M map  ·  N sound  ·  F5 bookmark  ·  R new seed",
         "Drag/Arrows orbit  ·  WASD pan  ·  Home overview  ·  Wheel zoom  ·  V vegetation  ·  U underwater  ·  G wireframe  ·  P render scale",
     )
     for i, label in enumerate(controls):

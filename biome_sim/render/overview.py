@@ -5,7 +5,7 @@ from __future__ import annotations
 import pygame
 
 from biome_sim.life import LifeSimulation, Species
-from biome_sim.render.life import FOX_COLOR, RABBIT_COLOR, WATER_COLOR
+from biome_sim.render.life import BIRD_COLOR, FOX_COLOR, RABBIT_COLOR, WATER_COLOR
 from biome_sim.render.models import motion
 from biome_sim.terrain.terrain import Terrain
 
@@ -109,6 +109,10 @@ class Overview:
             dot(*sim.habitat.position(cell), WATER_COLOR, 3)
         for cell in sim.pollination.hives:
             dot(*sim.habitat.position(cell), HIVE_COLOR, 3)
+        if sim.coastal is not None:
+            for colony in sim.coastal.colonies:
+                x, _, z = colony.nest
+                dot(x, z, BIRD_COLOR, 3)
         for animal in sim.animals.values():
             if animal.sheltered:
                 continue
@@ -131,11 +135,11 @@ class Overview:
         if bounds.collidepoint(cx, cz):
             pygame.draw.line(screen, (255, 255, 245), (cx - 6, cz), (cx + 6, cz), 2)
             pygame.draw.line(screen, (255, 255, 245), (cx, cz - 6), (cx, cz + 6), 2)
-        for x, text, color in (
-            (0, "Rabbit", RABBIT_COLOR),
-            (0.34, "Fox", FOX_COLOR),
-            (0.63, "Hive", HIVE_COLOR),
-        ):
+        legend = [("Rabbit", RABBIT_COLOR), ("Fox", FOX_COLOR), ("Hive", HIVE_COLOR)]
+        if bounds.width >= 188 and sim.coastal and sim.coastal.colonies:
+            legend.append(("Nest", BIRD_COLOR))
+        for i, (text, color) in enumerate(legend):
+            x = i / len(legend)
             left = bounds.x + round(bounds.width * x)
             pygame.draw.circle(screen, color, (left + 2, bounds.bottom + 13), 2)
             screen.blit(

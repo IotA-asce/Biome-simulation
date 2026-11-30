@@ -19,6 +19,7 @@ from biome_sim.render.mesh import (
     river_mesh,
     sphere,
     terrain_mesh,
+    wing_mesh,
 )
 from biome_sim.render.models import (
     Parts,
@@ -36,7 +37,7 @@ class Batch:
         vertices, indices = mesh
         self.vertices = ctx.buffer(vertices.tobytes())
         self.indices = ctx.buffer(indices.tobytes())
-        self.instances = ctx.buffer(reserve=48, dynamic=True)
+        self.instances = ctx.buffer(reserve=52, dynamic=True)
         self.count = 0
         self.vao = ctx.vertex_array(
             program,
@@ -44,7 +45,7 @@ class Batch:
                 (self.vertices, "3f 3f", "in_position", "in_normal"),
                 (
                     self.instances,
-                    "3f 3f 3f 3f /i",
+                    "3f 3f 3f 4f /i",
                     "offset",
                     "scale",
                     "pigment",
@@ -120,6 +121,8 @@ class Scene:
             key: Batch(ctx, self.program, self.meshes[key])
             for key in ("body", "cone", "rock")
         }
+        self.dynamic["wing_left"] = Batch(ctx, self.program, wing_mesh(-1))
+        self.dynamic["wing_right"] = Batch(ctx, self.program, wing_mesh(1))
         self.shelters = {
             key: Batch(ctx, self.program, self.meshes[key]) for key in ("body", "rock")
         }

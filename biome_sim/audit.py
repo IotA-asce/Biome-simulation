@@ -20,6 +20,9 @@ def populations(sim: LifeSimulation) -> dict[str, int]:
         "rabbits": sum(a.species == Species.RABBIT for a in sim.animals.values()),
         "foxes": sum(a.species == Species.FOX for a in sim.animals.values()),
         "bees": len(sim.pollination.workers),
+        "birds": sum(len(colony.birds) for colony in sim.coastal.colonies)
+        if sim.coastal
+        else 0,
         "fish": sum(len(school.fish) for school in sim.aquatic.schools)
         if sim.aquatic
         else 0,
@@ -68,7 +71,16 @@ def compare(
 def comparison_table(summary: dict[str, object]) -> str:
     runs = summary["runs"]
     assert isinstance(runs, list)
-    headings = ("Seed", "Rabbits", "Foxes", "Bees", "Fish", "Hunts", "Scavenged")
+    headings = (
+        "Seed",
+        "Rabbits",
+        "Foxes",
+        "Bees",
+        "Fish",
+        "Birds",
+        "Hunts",
+        "Scavenged",
+    )
     rows = [headings]
     for run in runs:
         final = run["final"]
@@ -83,6 +95,7 @@ def comparison_table(summary: dict[str, object]) -> str:
                         final["foxes"],
                         final["bees"],
                         final["fish"],
+                        final["birds"],
                         detail["animals"]["rabbit"]["deaths"]["predation"],
                         detail["carrion"]["scavenged"],
                     ),

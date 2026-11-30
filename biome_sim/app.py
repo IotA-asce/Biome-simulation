@@ -5,6 +5,7 @@ from math import cos, exp, hypot, sin
 import moderngl
 import pygame
 
+from biome_sim.birds import Colony
 from biome_sim.bookmarks import Bookmark, View, save
 from biome_sim.habitat import Habitat
 from biome_sim.life import STEP, LifeSimulation
@@ -19,6 +20,12 @@ from biome_sim.render.scene import Scene
 from biome_sim.scenario import Scenario
 from biome_sim.soundscape import Soundscape
 from biome_sim.vegetation.vegetation import VegetationField
+
+
+def _colony_target(colony: Colony) -> tuple[float, float, float]:
+    bird = colony.birds[0] if colony.birds else None
+    x, y, z = bird.position if bird else colony.nest
+    return x, y + (0.25 if bird else 0.85), z
 
 
 def _create_window(hidden: bool) -> moderngl.Context:
@@ -111,6 +118,8 @@ def _run(
     hive_cursor = -1
     school_cursor = -1
     tracked_school: int | None = None
+    colony_cursor = -1
+    tracked_colony: Colony | None = None
     if initial_view is not None:
         cam.target, cam.yaw, cam.pitch, cam.distance = (
             initial_view.target,
@@ -154,8 +163,9 @@ def _run(
                     )
                     scene.load_world(terrain, vegetation, life)
                     selected, following, elapsed = None, False, 0.0
-                    hive_cursor = school_cursor = -1
-                    tracked_school = None
+                    hive_cursor = school_cursor = colony_cursor = -1
+                    tracked_school = tracked_colony = None
+                    underwater = False
                     overview = None
                     pick = None
                     center()
@@ -169,11 +179,13 @@ def _run(
                 elif key == pygame.K_PERIOD and paused:
                     life.step()
                 elif key == pygame.K_TAB and life.animals:
+                    tracked_colony = None
                     ids = list(life.animals)
                     index = ids.index(selected) + 1 if selected in life.animals else 0
                     selected = ids[index % len(ids)]
                 elif key == pygame.K_f:
-                    tracked_school = None
+                    tracked_school = tracked_colony = None
+                    underwater = False
                     if selected in life.animals:
                         following = not following
                         if following:
@@ -190,7 +202,8 @@ def _run(
                     else:
                         center()
                 elif key == pygame.K_b and life.pollination.hives:
-                    tracked_school = None
+                    tracked_school = tracked_colony = None
+                    underwater = False
                     hives = sorted(life.pollination.hives)
                     hive_cursor = (hive_cursor + 1) % len(hives)
                     x, z = life.habitat.position(hives[hive_cursor])
@@ -202,6 +215,7 @@ def _run(
                     and life.aquatic is not None
                     and life.aquatic.schools
                 ):
+                    tracked_colony = None
                     schools = life.aquatic.schools
                     active = [
                         index for index, school in enumerate(schools) if school.fish
@@ -211,13 +225,22 @@ def _run(
                     cam.target = schools[tracked_school].center()
                     cam.distance, cam.pitch = 9.5, 0.12
                     selected, following, underwater = None, False, True
+                elif key == pygame.K_k and life.coastal and life.coastal.colonies:
+                    colonies = life.coastal.colonies
+                    colony_cursor = (colony_cursor + 1) % len(colonies)
+                    tracked_colony = colonies[colony_cursor]
+                    tracked_school = selected = None
+                    following = underwater = False
+                    cam.target = _colony_target(tracked_colony)
+                    cam.distance, cam.pitch = 11.8, 0.23
                 elif key == pygame.K_F5:
                     view = View(
                         cam.target,
                         cam.yaw,
                         cam.pitch,
                         cam.distance,
-                        underwater,
+                        underwater
+                        or (tracked_colony is not None and cam.target[1] < 0),
                         selected,
                     )
                     try:
@@ -243,7 +266,8 @@ def _run(
                         history_visible = False
                 elif key == pygame.K_HOME:
                     following = False
-                    tracked_school = None
+                    tracked_school = tracked_colony = None
+                    underwater = False
                     center()
                 elif key == pygame.K_g:
                     wireframe = not wireframe
@@ -289,7 +313,7 @@ def _run(
                             )
                             cam.distance, cam.pitch = 36.0, 0.56
                             selected, following = None, False
-                            tracked_school = None
+                            tracked_school = tracked_colony = None
                     else:
                         pick = event.pos
                 pressed_at = None
@@ -309,7 +333,7 @@ def _run(
         forward = keys[pygame.K_w] - keys[pygame.K_s]
         if side or forward:
             following = False
-            tracked_school = None
+            tracked_school = tracked_colony = None
             pace = min(95.0, max(11.0, cam.distance * 0.62))
             if keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT]:
                 pace *= 1.8
@@ -338,6 +362,10 @@ def _run(
             target = life.aquatic.schools[tracked_school].center()
             blend = 1 - exp(-frame_seconds * 5)
             cam.target = tuple(a + (b - a) * blend for a, b in zip(cam.target, target))
+        if tracked_colony is not None:
+            target = _colony_target(tracked_colony)
+            blend = 1 - exp(-frame_seconds * 8)
+            cam.target = tuple(a + (b - a) * blend for a, b in zip(cam.target, target))
         window = pygame.display.get_window_size()
         if min(window) < 2:
             continue
@@ -352,16 +380,27 @@ def _run(
             scales[scale_index],
             selected,
             show_vegetation=vegetation_visible,
-            underwater=underwater,
+            underwater=underwater or (tracked_colony is not None and cam.target[1] < 0),
             wireframe=wireframe,
             pick=pick,
         )
         if pick is not None:
+            if picked is not None:
+                tracked_colony = None
             selected = picked
             following = following and selected is not None
         hud.fill((0, 0, 0, 0))
         draw_life_hud(
-            hud, font, life, seed, speed, paused, selected, following, clock.get_fps()
+            hud,
+            font,
+            life,
+            seed,
+            speed,
+            paused,
+            selected,
+            following,
+            clock.get_fps(),
+            tracked_colony,
         )
         if history_visible:
             draw_history(

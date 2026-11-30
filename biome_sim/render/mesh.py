@@ -18,6 +18,7 @@ class Instance(NamedTuple):
     yaw: float = 0.0
     pitch: float = 0.0
     key: int = 0
+    roll: float = 0.0
 
     def packed(self) -> tuple[float, ...]:
         return (
@@ -27,6 +28,7 @@ class Instance(NamedTuple):
             self.yaw,
             self.pitch,
             self.key,
+            self.roll,
         )
 
 
@@ -102,6 +104,20 @@ def plane() -> tuple[array, array]:
             + (-1, 0, 1, 0, 1, 0)
         ),
     ), array("I", (0, 2, 1, 0, 3, 2))
+
+
+def wing_mesh(side: int) -> tuple[array, array]:
+    shape = (
+        (0, 0.035, 0.24),
+        (0.56, 0.065, 0.19),
+        (1.12, 0, -0.09),
+        (0.75, -0.027, -0.29),
+        (0, 0, -0.20),
+    )
+    vertices = array(
+        "f", (axis for x, y, z in shape for axis in (side * x, y, z, 0, 1, 0))
+    )
+    return vertices, array("I", (0, 1, 3, 1, 2, 3, 0, 3, 4))
 
 
 def river_mesh(terrain: Terrain) -> tuple[array, array]:

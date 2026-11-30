@@ -35,6 +35,7 @@ Omit `--seed` to generate a new world at launch. A seed reproduces the terrain, 
 | `V` / `G` | Toggle decorative vegetation / wireframe |
 | `U` | Toggle the translucent underwater view |
 | `J` | Dive to and follow the next coastal fish school |
+| `K` | Visit the next coastal bird colony and follow one of its birds |
 | `P` | Cycle render scale |
 | `Esc` | Quit |
 
@@ -69,6 +70,7 @@ The 3D renderer uses shared depth for terrain, plants, and wildlife. The sky and
 
 Press `H` to chart living rabbits and foxes, ripe carrots, and rainfall over the last twelve simulated minutes. Press `Shift+H` to switch to open flowers, bees outside the hive, and fish. The sample interval is two simulated seconds.
 
+- **Coastal birds** nest on the shore above nearby schools, patrol, then dive when hungry. A successful dive takes one live fish. Birds bring their catch back to feed and build up the nest's food for chicks.
 - **Coastal fish** school in three dimensions around renewable algae beds. Nearby fish align, stay together, and keep some space between them. Depth limits keep them between the surface and seabed. Adults can spawn when the feeding ground has reserves.
 - **Wildflowers and bees** support each other. In warm, bright weather, workers carry pollen between flowers and bring nectar home. Pollinated blooms can seed nearby soil, and stocked hives can hatch workers. Bees return to shelter in rain or darkness.
 - **Weather** alternates between clear periods, rain, and dry spells. Soil stays wetter for a time after rain ends. Wet and dry periods change which carrot patches can grow, and dry spells make foxes thirstier.
@@ -86,6 +88,10 @@ The first populations start on one connected island. Lifetimes and seasons use c
 ![In-engine dive view following a fish school above the seabed](docs/assets/coastal-school.jpg)
 
 Press `J` to follow a school below the surface. The submerged view shows fish, algae, kelp, and moving light on the seabed.
+
+![In-engine view of coastal birds circling a nest](docs/assets/coastal-birds.jpg)
+
+Press `K` to cycle through the coastal colonies. The inspector shows the followed bird's hunger, flight state, and whether it is carrying fish.
 
 ## Development
 

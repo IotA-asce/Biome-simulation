@@ -9,6 +9,7 @@ from enum import StrEnum
 from math import hypot, sin, tau
 
 from biome_sim.aquatic import AquaticLife
+from biome_sim.birds import CoastalBirds
 from biome_sim.core.prng import Mulberry32
 from biome_sim.habitat import Cell, Habitat
 from biome_sim.nutrients import CarrionCycle
@@ -264,6 +265,11 @@ class LifeSimulation:
         self.aquatic = (
             AquaticLife(terrain, seed) if terrain is not None and populate else None
         )
+        self.coastal = (
+            CoastalBirds(terrain, self.aquatic, seed)
+            if terrain is not None and self.aquatic is not None
+            else None
+        )
         self.stats = LifeStats()
         self.history: deque[Observation] = deque(
             maxlen=HISTORY_SECONDS // SAMPLE_SECONDS + 1
@@ -477,6 +483,8 @@ class LifeSimulation:
         self.pollination.step(STEP, warmth, moisture_offset, self.weather.rain, light)
         if self.aquatic is not None:
             self.aquatic.step(STEP, self.time, light, warmth)
+        if self.coastal is not None:
+            self.coastal.step(STEP, self.time, light, self.weather.rain)
         population: Counter[Species] = Counter()
         occupants: dict[Cell, list[Animal]] = defaultdict(list)
         due: list[Animal] = []

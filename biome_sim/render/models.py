@@ -11,6 +11,7 @@ from biome_sim.life import RULES, Action, Animal, CarrotStage, LifeSimulation, S
 from biome_sim.render.meadow import draw_meadow_models
 from biome_sim.render.mesh import Instance, Vec3
 from biome_sim.render.ocean import draw_fish_models
+from biome_sim.render.shorebirds import draw_coastal_birds
 from biome_sim.terrain.terrain import Terrain
 from biome_sim.vegetation.vegetation import VegetationField, VegKind
 
@@ -412,6 +413,8 @@ def life_geometry(
     draw_meadow_models(parts, sim.pollination, terrain, sim.time + elapsed, elapsed)
     if underwater and sim.aquatic is not None:
         draw_fish_models(parts, sim.aquatic, sim.time + elapsed, elapsed)
+    if sim.coastal is not None:
+        draw_coastal_birds(parts, sim.coastal, sim.time + elapsed, elapsed)
     return parts
 
 
@@ -471,6 +474,7 @@ def vegetation_geometry(
     parts: Parts = defaultdict(list)
     rng = Mulberry32(terrain.params.seed ^ 0x4A37391F)
     entrances = sim.burrows | sim.dens | sim.pollination.hives.keys()
+    nests = [colony.nest for colony in sim.coastal.colonies] if sim.coastal else []
     for v in vegetation.instances:
         x, _, z = v.pos
         y = terrain.surface_height(x, z)
@@ -483,6 +487,12 @@ def vegetation_geometry(
             (round(col), round(row)) in sim.plants
             or (round(col), round(row)) in entrances
         ) and hypot(col - round(col), row - round(row)) < 0.53
+        if (
+            nests
+            and y > 0
+            and any((x - nx) ** 2 + (z - nz) ** 2 < 18 for nx, _, nz in nests)
+        ):
+            continue
         if v.kind == VegKind.TREE and y > 0 and not in_patch:
             size = 0.76 + v.scale * 0.86
             parts["trunk"].append(

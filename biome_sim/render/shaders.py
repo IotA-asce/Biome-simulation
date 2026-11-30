@@ -7,7 +7,7 @@ in vec3 in_normal;
 in vec3 offset;
 in vec3 scale;
 in vec3 pigment;
-in vec3 pose;
+in vec4 pose;
 uniform vec3 eye;
 uniform vec3 right;
 uniform vec3 up;
@@ -27,6 +27,10 @@ out vec3 color;
 out vec3 light_position;
 flat out int object_id;
 vec3 rotate(vec3 p) {
+    if (pose.w != 0.0) {
+        float r = cos(pose.w), s = sin(pose.w);
+        p = vec3(r*p.x-s*p.y,s*p.x+r*p.y,p.z);
+    }
     float a = cos(pose.y), b = sin(pose.y);
     p = vec3(p.x, a * p.y + b * p.z, -b * p.y + a * p.z);
     float c = cos(pose.x), s = sin(pose.x);

@@ -57,6 +57,7 @@ def report(sim: LifeSimulation, seed: int) -> dict[str, object]:
     carrots = Counter(p.stage for p in sim.plants.values())
     flowers = Counter(p.stage for p in sim.pollination.flowers.values())
     aquatic = sim.aquatic
+    coastal = sim.coastal
     return {
         "schema_version": 1,
         "seed": seed & 0xFFFFFFFF,
@@ -106,6 +107,17 @@ def report(sim: LifeSimulation, seed: int) -> dict[str, object]:
             "births": aquatic.births if aquatic else 0,
             "deaths": aquatic.deaths if aquatic else 0,
             "algae_meals": aquatic.meals if aquatic else 0,
+            "caught_by_birds": aquatic.caught if aquatic else 0,
+        },
+        "coastal_birds": {
+            "living": sum(len(colony.birds) for colony in coastal.colonies)
+            if coastal
+            else 0,
+            "colonies": len(coastal.colonies) if coastal else 0,
+            "hatches": coastal.hatches if coastal else 0,
+            "deaths": coastal.deaths if coastal else 0,
+            "fish_caught": coastal.catches if coastal else 0,
+            "nest_deliveries": coastal.deliveries if coastal else 0,
         },
         "pollination": {
             "flowers_open": flowers[Bloom.OPEN],
