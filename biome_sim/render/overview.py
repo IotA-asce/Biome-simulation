@@ -22,11 +22,13 @@ SHELTER_COLOR = (201, 165, 127)
 MAP_LABEL = (210, 227, 220)
 
 
-def map_region(window: tuple[int, int]) -> pygame.Rect:
-    size = min(MAP_SIZE, window[0] - 3 * MARGIN, window[1] - 124)
+def map_region(window: tuple[int, int], bottom: int = 94) -> pygame.Rect:
+    size = min(MAP_SIZE, window[0] - 3 * MARGIN, window[1] - bottom - 30)
     if size < 90:
         return pygame.Rect(0, 0, 0, 0)
-    return pygame.Rect(window[0] - size - 2 * MARGIN, window[1] - size - 94, size, size)
+    return pygame.Rect(
+        window[0] - size - 2 * MARGIN, window[1] - size - bottom, size, size
+    )
 
 
 def map_position(
@@ -82,8 +84,10 @@ class Overview:
         center: tuple[float, float, float],
         selected: int | None,
         elapsed: float,
+        *,
+        bottom: int = 94,
     ) -> None:
-        bounds = map_region(screen.get_size())
+        bounds = map_region(screen.get_size(), bottom)
         if not bounds.width:
             return
         card = bounds.inflate(2 * MARGIN, 0)

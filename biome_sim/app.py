@@ -15,6 +15,15 @@ from biome_sim.render.camera import OrbitCamera
 from biome_sim.render.history import draw_history
 from biome_sim.render.life import draw_life_hud
 from biome_sim.render.models import motion
+from biome_sim.render.observer import (
+    GUIDE,
+    control_at,
+    draw_guide,
+    draw_toolbar,
+    guide_region,
+    guide_row_limit,
+    toolbar_layout,
+)
 from biome_sim.render.overview import Overview, map_region, world_position
 from biome_sim.render.scene import Scene
 from biome_sim.scenario import Scenario
@@ -109,7 +118,9 @@ def _run(
     center()
     paused = initial_tick > 0
     following = wireframe = underwater = False
-    vegetation_visible = True
+    vegetation_visible = metrics_visible = True
+    guide_visible = False
+    guide_offset = 0
     history_visible = False
     pollinator_history = False
     map_visible = False
@@ -135,14 +146,24 @@ def _run(
     elapsed = 0.0
     speed = 1
     speeds = {pygame.K_1: 1, pygame.K_2: 4, pygame.K_3: 12}
+    speed_controls = {value: key for key, value in speeds.items()}
     scales, scale_index = (1.0, 0.75, 0.5), 0
     clock = pygame.time.Clock()
     pressed_at: tuple[int, int] | None = None
     dragged = False
-    map_press = False
+    map_press = guide_press = False
+    control_press: int | None = None
     hud: pygame.Surface | None = None
     running = True
     while running:
+        window = pygame.display.get_window_size()
+        controls = toolbar_layout(window)
+        toolbar_top = controls[0][2].top
+        map_bottom = max(94, window[1] - toolbar_top + 43)
+        guide_bounds = guide_region(window, toolbar_top)
+        guide_offset = min(
+            guide_offset, max(0, len(GUIDE) - guide_row_limit(guide_bounds))
+        )
         frame_seconds = min(0.25, clock.tick(60) / 1000)
         pick: tuple[int, int] | None = None
         for event in pygame.event.get():
@@ -269,11 +290,22 @@ def _run(
                     else:
                         history_visible = not history_visible
                     if history_visible:
-                        map_visible = False
+                        map_visible = guide_visible = False
                 elif key == pygame.K_m:
                     map_visible = not map_visible
                     if map_visible:
-                        history_visible = False
+                        history_visible = guide_visible = False
+                elif key == pygame.K_i:
+                    metrics_visible = not metrics_visible
+                elif key == pygame.K_SLASH:
+                    guide_visible = not guide_visible
+                    if guide_visible:
+                        guide_offset = 0
+                        history_visible = map_visible = False
+                elif guide_visible and key in (pygame.K_PAGEUP, pygame.K_PAGEDOWN):
+                    guide_offset = max(
+                        0, guide_offset + (3 if key == pygame.K_PAGEDOWN else -3)
+                    )
                 elif key == pygame.K_HOME:
                     following = False
                     tracked_school = tracked_colony = focused_pool = None
@@ -291,17 +323,26 @@ def _run(
                 elif key == pygame.K_p:
                     scale_index = (scale_index + 1) % len(scales)
             elif event.type == pygame.MOUSEWHEEL:
-                cam.distance = min(520.0, max(5.0, cam.distance * 0.9**event.y))
+                if guide_visible and guide_bounds.collidepoint(pygame.mouse.get_pos()):
+                    guide_offset = max(0, guide_offset - event.y)
+                else:
+                    cam.distance = min(520.0, max(5.0, cam.distance * 0.9**event.y))
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 pressed_at = event.pos
                 dragged = False
-                map_press = map_visible and map_region(
-                    pygame.display.get_window_size()
+                control_press = control_at(controls, event.pos)
+                guide_press = guide_visible and guide_region(
+                    window, toolbar_top
                 ).collidepoint(event.pos)
+                map_press = map_visible and map_region(window, map_bottom).collidepoint(
+                    event.pos
+                )
             elif (
                 event.type == pygame.MOUSEMOTION
                 and pressed_at is not None
                 and not map_press
+                and not guide_press
+                and control_press is None
             ):
                 if dragged or pygame.Vector2(event.pos).distance_to(pressed_at) > 4:
                     dragged = True
@@ -309,8 +350,13 @@ def _run(
                     cam.pitch -= event.rel[1] * 0.007
             elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
                 if pressed_at is not None and not dragged:
-                    if map_press:
-                        bounds = map_region(pygame.display.get_window_size())
+                    if control_press is not None:
+                        if control_at(controls, event.pos) == control_press:
+                            pygame.event.post(
+                                pygame.event.Event(pygame.KEYDOWN, key=control_press)
+                            )
+                    elif map_press:
+                        bounds = map_region(window, map_bottom)
                         if map_visible and bounds.collidepoint(event.pos):
                             x, z = world_position(
                                 bounds, terrain.params.size, event.pos
@@ -324,10 +370,10 @@ def _run(
                             cam.distance, cam.pitch = 36.0, 0.56
                             selected, following = None, False
                             tracked_school = tracked_colony = focused_pool = None
-                    else:
+                    elif not guide_press:
                         pick = event.pos
-                pressed_at = None
-                map_press = False
+                pressed_at = control_press = None
+                map_press = guide_press = False
         if not running:
             break
         if not paused:
@@ -376,7 +422,6 @@ def _run(
             target = _colony_target(tracked_colony)
             blend = 1 - exp(-frame_seconds * 8)
             cam.target = tuple(a + (b - a) * blend for a, b in zip(cam.target, target))
-        window = pygame.display.get_window_size()
         if min(window) < 2:
             continue
         if hud is None or hud.get_size() != window:
@@ -412,19 +457,46 @@ def _run(
             clock.get_fps(),
             tracked_colony,
             focused_pool,
+            show_metrics=metrics_visible and not guide_visible,
+            show_details=not guide_visible,
         )
         if history_visible:
             draw_history(
-                hud, font, life.history, pollinators_and_fish=pollinator_history
+                hud,
+                font,
+                life.history,
+                pollinators_and_fish=pollinator_history,
+                bottom=max(55, window[1] - toolbar_top + 16),
             )
         if map_visible:
             if overview is None:
                 overview = Overview(terrain)
-            overview.draw(hud, font, life, cam.target, selected, elapsed)
+            overview.draw(
+                hud, font, life, cam.target, selected, elapsed, bottom=map_bottom
+            )
+        if guide_visible:
+            draw_guide(hud, font, toolbar_top, guide_offset)
+        active_controls = {
+            key
+            for key, active in (
+                (pygame.K_SPACE, paused),
+                (pygame.K_f, following),
+                (pygame.K_m, map_visible),
+                (pygame.K_h, history_visible),
+                (pygame.K_j, tracked_school is not None),
+                (pygame.K_k, tracked_colony is not None),
+                (pygame.K_l, focused_pool is not None),
+                (pygame.K_i, metrics_visible),
+                (pygame.K_SLASH, guide_visible),
+            )
+            if active
+        }
+        active_controls.add(speed_controls[speed])
+        draw_toolbar(hud, font, controls, active_controls, paused=paused)
         if notice_time > 0:
             notice_time = max(0.0, notice_time - frame_seconds)
             label = font.render(notice, True, (242, 232, 193))
-            top = hud.get_height() - 69
+            top = toolbar_top - 36
             box = pygame.Rect(
                 hud.get_width() // 2 - label.get_width() // 2 - 9,
                 top,

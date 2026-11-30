@@ -14,13 +14,14 @@ python3 -m venv .venv
 .venv/bin/python main.py --seed 2026
 ```
 
-Omit `--seed` to generate a new world at launch. A seed reproduces the terrain, starting population, and simulation at each tick. Camera and time controls change how you observe the world.
+Omit `--seed` to generate a new world at launch. A seed reproduces the terrain, starting population, and simulation at each tick. Use the toolbar to control time, switch habitats, and open overlays. Select `?` to see the keyboard shortcuts.
 
 | Control | Action |
 | --- | --- |
 | Left drag or arrow keys | Orbit the terrain |
 | `W` / `A` / `S` / `D` | Pan the camera. Hold `Shift` to move faster |
 | `Home` | Return to the habitat overview |
+| `I` / `?` | Toggle population stats / show the control guide |
 | `M` | Open the map. Click a point to move the camera there |
 | `N` | Mute or resume the soundscape |
 | `F5` | Save the current seed, tick and view as a replay bookmark |

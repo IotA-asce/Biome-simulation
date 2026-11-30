@@ -32,7 +32,22 @@ def _panel(
     *,
     right: bool = False,
 ) -> None:
-    labels = [font.render(text, True, color) for text, color in rows]
+    available = max(25, screen.get_width() - 47)
+    labels = []
+    for text, color in rows:
+        if font.size(text)[0] <= available:
+            labels.append(font.render(text, True, color))
+            continue
+        line = ""
+        for word in text.split():
+            attempt = f"{line} {word}".strip()
+            if line and font.size(attempt)[0] > available:
+                labels.append(font.render(line, True, color))
+                line = word
+            else:
+                line = attempt
+        if line:
+            labels.append(font.render(line, True, color))
     line_height = font.get_linesize() + 4
     width = max(label.get_width() for label in labels) + 22
     height = 19 + line_height * len(labels)
@@ -45,23 +60,19 @@ def _panel(
         panel,
         (
             screen.get_width() - width - 12 if align_right else 12,
-            12 if align_right or not right else 252,
+            12,
         ),
     )
 
 
-def draw_life_hud(
+def _draw_overview(
     screen: pygame.Surface,
     font: pygame.font.Font,
     sim: LifeSimulation,
     seed: int,
     speed: int,
     paused: bool,
-    selected: int | None,
-    following: bool,
     fps: float,
-    tracked_colony: Colony | None = None,
-    focused_pool: Cell | None = None,
 ) -> None:
     ink = (224, 235, 230)
     muted = (177, 197, 193)
@@ -143,7 +154,36 @@ def draw_life_hud(
     if sim.scenario != Scenario.NATURAL:
         rows.insert(1, (sim.scenario.label, (240, 205, 131)))
     _panel(screen, font, rows)
+
+
+def draw_life_hud(
+    screen: pygame.Surface,
+    font: pygame.font.Font,
+    sim: LifeSimulation,
+    seed: int,
+    speed: int,
+    paused: bool,
+    selected: int | None,
+    following: bool,
+    fps: float,
+    tracked_colony: Colony | None = None,
+    focused_pool: Cell | None = None,
+    *,
+    show_metrics: bool = True,
+    show_details: bool = True,
+) -> None:
+    ink = (224, 235, 230)
+    muted = (177, 197, 193)
     animal = sim.animals.get(selected) if selected is not None else None
+    has_details = (
+        animal is not None or tracked_colony is not None or focused_pool is not None
+    )
+    if show_metrics and (
+        screen.get_width() >= 790 or not has_details or not show_details
+    ):
+        _draw_overview(screen, font, sim, seed, speed, paused, fps)
+    if not show_details:
+        return
     if animal is not None:
         traits = animal.traits
         rows = [
@@ -234,18 +274,3 @@ def draw_life_hud(
         if site.brood is not None:
             rows.append((f"Brood  ·  {site.brood.size} {site.brood.stage}", muted))
         _panel(screen, font, rows, right=True)
-
-    controls = (
-        "Space pause  ·  1/2/3 speed  ·  . step  ·  Click/Tab inspect  ·  F follow  ·  B hives  ·  J dive  ·  K birds  ·  L pools  ·  H history  ·  M map  ·  N sound  ·  F5 bookmark  ·  R new seed",
-        "Drag/Arrows orbit  ·  WASD pan  ·  Home overview  ·  Wheel zoom  ·  V vegetation  ·  U underwater  ·  G wireframe  ·  P render scale",
-    )
-    for i, label in enumerate(controls):
-        text = font.render(label, True, ink)
-        x, y = 12, screen.get_height() - (2 - i) * (font.get_linesize() + 4) - 8
-        pygame.draw.rect(
-            screen,
-            (13, 21, 24),
-            (x - 4, y - 2, text.get_width() + 8, text.get_height() + 4),
-            border_radius=4,
-        )
-        screen.blit(text, (x, y))

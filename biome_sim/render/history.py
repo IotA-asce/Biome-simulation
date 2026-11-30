@@ -28,12 +28,17 @@ def draw_history(
     history: Iterable[Observation],
     *,
     pollinators_and_fish: bool = False,
+    bottom: int = 55,
 ) -> None:
     samples = list(history)
     if not samples or screen.get_height() < 350 or screen.get_width() < 270:
         return
     w = min(screen.get_width() - 24, 510)
-    h = 244 if screen.get_height() >= 515 else 168
+    h = min(
+        244 if screen.get_height() >= 515 else 168, screen.get_height() - bottom - 12
+    )
+    if h < 120:
+        return
     chart = pygame.Surface((w, h), pygame.SRCALPHA)
     pygame.draw.rect(chart, (13, 21, 24, 243), chart.get_rect(), border_radius=7)
     title = font.render(
@@ -141,7 +146,7 @@ def draw_history(
     end = font.render(_clock(newest.second), True, MUTED)
     if newest.second > first:
         chart.blit(end, (plot_right - end.get_width(), h - 20))
-    screen.blit(chart, (12, screen.get_height() - h - 55))
+    screen.blit(chart, (12, screen.get_height() - h - bottom))
 
 
 def _clock(seconds: int) -> str:
