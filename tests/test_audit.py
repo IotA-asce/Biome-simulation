@@ -14,8 +14,8 @@ def test_seed_list_parses_uint32_in_requested_order() -> None:
 def test_audit_reports_sampled_losses_peaks_and_terminal_counts(monkeypatch) -> None:
     habitat = Habitat(2.2, 0, {(0, 0): Ground(2, 0.1, 0.52)}, frozenset())
 
-    def world(seed):
-        sim = LifeSimulation(habitat, seed, populate=False)
+    def world(seed, scenario):
+        sim = LifeSimulation(habitat, seed, populate=False, scenario=scenario)
         rabbit = sim._add_animal(Species.RABBIT, Sex.FEMALE, (0, 0), adult=True)
         rabbit.lifespan = rabbit.age + 1.25
         return None, sim

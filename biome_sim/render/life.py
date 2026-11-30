@@ -8,6 +8,7 @@ import pygame
 
 from biome_sim.life import CarrotStage, Death, LifeSimulation, Sex, Species
 from biome_sim.pollination import Bloom
+from biome_sim.scenario import Scenario
 from biome_sim.weather import daylight
 
 CARROT_COLORS = {
@@ -40,7 +41,7 @@ def _panel(
         panel,
         (
             screen.get_width() - width - 12 if align_right else 12,
-            12 if align_right or not right else 212,
+            12 if align_right or not right else 232,
         ),
     )
 
@@ -111,6 +112,8 @@ def draw_life_hud(
                 WATER_COLOR,
             )
         )
+    if sim.scenario != Scenario.NATURAL:
+        rows.insert(1, (sim.scenario.label, (240, 205, 131)))
     _panel(screen, font, rows)
     animal = sim.animals.get(selected) if selected is not None else None
     if animal is not None:

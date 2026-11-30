@@ -6,6 +6,7 @@ from itertools import chain
 
 from biome_sim.life import STEP, LifeSimulation, Species
 from biome_sim.replay import advance_to, build_world, report
+from biome_sim.scenario import Scenario
 
 AUDIT_INTERVAL = 2
 
@@ -25,8 +26,8 @@ def populations(sim: LifeSimulation) -> dict[str, int]:
     }
 
 
-def run_seed(seed: int, target: int) -> dict[str, object]:
-    _, sim = build_world(seed)
+def run_seed(seed: int, target: int, scenario: Scenario) -> dict[str, object]:
+    _, sim = build_world(seed, scenario)
     initial = populations(sim)
     peaks = dict(initial)
     first_observed_absence: dict[str, float | None] = dict.fromkeys(initial)
@@ -51,13 +52,16 @@ def run_seed(seed: int, target: int) -> dict[str, object]:
     }
 
 
-def compare(seeds: list[int], target: int) -> dict[str, object]:
+def compare(
+    seeds: list[int], target: int, scenario: Scenario = Scenario.NATURAL
+) -> dict[str, object]:
     return {
         "schema_version": 1,
+        "scenario": scenario,
         "tick": target,
         "simulation_seconds": target * STEP,
         "sample_interval_seconds": AUDIT_INTERVAL,
-        "runs": [run_seed(seed, target) for seed in seeds],
+        "runs": [run_seed(seed, target, scenario) for seed in seeds],
     }
 
 
@@ -87,7 +91,7 @@ def comparison_table(summary: dict[str, object]) -> str:
         )
     sizes = [max(map(len, column)) for column in zip(*rows)]
     lines = [
-        f"Populations after {summary['simulation_seconds']:g} simulated seconds",
+        f"{Scenario(summary['scenario']).label} · Populations after {summary['simulation_seconds']:g} simulated seconds",
         "",
     ]
     lines.extend(

@@ -14,8 +14,9 @@ from biome_sim.habitat import Cell, Habitat
 from biome_sim.nutrients import CarrionCycle
 from biome_sim.observations import HISTORY_SECONDS, SAMPLE_SECONDS, Observation
 from biome_sim.pollination import Pollination
+from biome_sim.scenario import Scenario
 from biome_sim.terrain.terrain import Terrain
-from biome_sim.weather import Weather, daylight
+from biome_sim.weather import Condition, Weather, daylight
 
 STEP = 0.125  # Simulated seconds per tick.
 SEASON_LENGTH = 180.0
@@ -250,8 +251,10 @@ class LifeSimulation:
         *,
         populate: bool = True,
         terrain: Terrain | None = None,
+        scenario: Scenario = Scenario.NATURAL,
     ):
         self.habitat = habitat
+        self.scenario = scenario
         self.rng = Mulberry32(seed ^ 0x4C494645)
         self.weather = Weather(seed)
         self.ticks = 0
@@ -277,6 +280,21 @@ class LifeSimulation:
             frozenset(self.plants) | self.burrows | self.dens | habitat.freshwater
         )
         self.pollination = Pollination(habitat, seed, occupied, populate=populate)
+        if scenario == Scenario.NO_FOXES:
+            self.animals = {
+                key: animal
+                for key, animal in self.animals.items()
+                if animal.species != Species.FOX
+            }
+        elif scenario == Scenario.DROUGHT:
+            self.weather.condition = Condition.DRY
+            self.weather.remaining = 105.0
+            self.weather.dry = 0.82
+            self.weather.moisture_delta = -0.13
+        elif scenario == Scenario.NO_BEES:
+            self.pollination.workers.clear()
+            for hive in self.pollination.hives.values():
+                hive.stores = 0.0
         founders = Counter(animal.species for animal in self.animals.values())
         self._record_observation(founders)
 

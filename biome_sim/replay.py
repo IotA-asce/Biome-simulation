@@ -11,6 +11,7 @@ from biome_sim.core.prng import Mulberry32
 from biome_sim.habitat import Habitat
 from biome_sim.life import STEP, CarrotStage, Death, LifeSimulation, Sex, Species
 from biome_sim.pollination import Bloom
+from biome_sim.scenario import Scenario
 from biome_sim.terrain.terrain import Terrain, TerrainParams
 
 
@@ -25,10 +26,15 @@ def ticks_at(seconds: str) -> int:
     return int(ticks)
 
 
-def build_world(seed: int) -> tuple[Terrain, LifeSimulation]:
+def build_world(
+    seed: int, scenario: Scenario = Scenario.NATURAL
+) -> tuple[Terrain, LifeSimulation]:
     terrain = Terrain(TerrainParams(seed=seed & 0xFFFFFFFF))
     return terrain, LifeSimulation(
-        Habitat.from_terrain(terrain), terrain.params.seed, terrain=terrain
+        Habitat.from_terrain(terrain),
+        terrain.params.seed,
+        terrain=terrain,
+        scenario=scenario,
     )
 
 
@@ -54,6 +60,7 @@ def report(sim: LifeSimulation, seed: int) -> dict[str, object]:
     return {
         "schema_version": 1,
         "seed": seed & 0xFFFFFFFF,
+        "scenario": sim.scenario,
         "tick": sim.ticks,
         "simulation_seconds": sim.time,
         "animals": {
