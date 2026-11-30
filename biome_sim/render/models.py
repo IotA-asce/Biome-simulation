@@ -349,8 +349,60 @@ def life_geometry(sim: LifeSimulation, terrain: Terrain, elapsed: float) -> Part
                 )
             )
     for animal in sim.animals.values():
+        if animal.sheltered:
+            continue
         pose = motion(sim, animal, terrain, elapsed)
         animal_parts(parts, animal, pose, terrain, sim.time + elapsed)
+    return parts
+
+
+def shelter_geometry(sim: LifeSimulation, terrain: Terrain) -> Parts:
+    parts: Parts = defaultdict(list)
+    for sites, scale in ((sim.burrows, 0.78), (sim.dens, 1.37)):
+        for cell in sorted(sites):
+            x, z = sim.habitat.position(cell)
+            y = terrain.surface_height(x, z)
+            ground = sim.habitat.land[cell]
+            downhill = min(
+                ground.neighbors,
+                key=lambda target: sim.habitat.land[target].elevation,
+                default=cell,
+            )
+            a = atan2(downhill[0] - cell[0], downhill[1] - cell[1])
+            sy, cy = sin(a), cos(a)
+            parts["rock"].append(
+                Instance(
+                    (x, y + 0.20 * scale, z),
+                    (scale, 0.52 * scale, 0.79 * scale),
+                    (0.33, 0.27, 0.18),
+                    a,
+                )
+            )
+            mouth_x, mouth_z = x + sy * 0.66 * scale, z + cy * 0.66 * scale
+            mouth_y = terrain.surface_height(mouth_x, mouth_z) + 0.20 * scale
+            parts["body"].append(
+                Instance(
+                    (mouth_x, mouth_y, mouth_z),
+                    (0.37 * scale, 0.31 * scale, 0.18 * scale),
+                    (0.069, 0.052, 0.038),
+                    a,
+                    0.17,
+                )
+            )
+            for side in (-1, 1):
+                px, pz = (
+                    mouth_x + side * cy * 0.48 * scale,
+                    mouth_z - side * sy * 0.48 * scale,
+                )
+                py = terrain.surface_height(px, pz) + 0.16 * scale
+                parts["rock"].append(
+                    Instance(
+                        (px, py, pz),
+                        (0.365 * scale, 0.28 * scale, 0.28 * scale),
+                        (0.42, 0.39, 0.32),
+                        a + side * 0.4,
+                    )
+                )
     return parts
 
 
@@ -359,6 +411,7 @@ def vegetation_geometry(
 ) -> Parts:
     parts: Parts = defaultdict(list)
     rng = Mulberry32(terrain.params.seed ^ 0x4A37391F)
+    entrances = sim.burrows | sim.dens
     for v in vegetation.instances:
         x, _, z = v.pos
         y = terrain.surface_height(x, z)
@@ -367,9 +420,10 @@ def vegetation_geometry(
         spacing = sim.habitat.step
         col = (x - sim.habitat.origin) / spacing
         row = (z - sim.habitat.origin) / spacing
-        in_patch = (round(col), round(row)) in sim.plants and hypot(
-            col - round(col), row - round(row)
-        ) < 0.53
+        in_patch = (
+            (round(col), round(row)) in sim.plants
+            or (round(col), round(row)) in entrances
+        ) and hypot(col - round(col), row - round(row)) < 0.53
         if v.kind == VegKind.TREE and y > 0 and not in_patch:
             size = 0.76 + v.scale * 0.86
             parts["trunk"].append(

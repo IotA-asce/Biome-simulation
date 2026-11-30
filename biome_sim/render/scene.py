@@ -20,7 +20,12 @@ from biome_sim.render.mesh import (
     sphere,
     terrain_mesh,
 )
-from biome_sim.render.models import Parts, life_geometry, vegetation_geometry
+from biome_sim.render.models import (
+    Parts,
+    life_geometry,
+    shelter_geometry,
+    vegetation_geometry,
+)
 from biome_sim.terrain.terrain import Terrain
 from biome_sim.vegetation.vegetation import VegetationField
 
@@ -109,6 +114,9 @@ class Scene:
             key: Batch(ctx, self.program, self.meshes[key])
             for key in ("body", "cone", "rock")
         }
+        self.shelters = {
+            key: Batch(ctx, self.program, self.meshes[key]) for key in ("body", "rock")
+        }
         self.water = Batch(ctx, self.program, plane())
         self.ground: Batch | None = None
         self.height_map: gl.Texture | None = None
@@ -135,6 +143,7 @@ class Scene:
         self.ground.upload([Instance((0, 0, 0), (1, 1, 1), (0.3, 0.4, 0.24))])
         parts = vegetation_geometry(terrain, vegetation, sim)
         self._upload(self.static, parts)
+        self._upload(self.shelters, shelter_geometry(sim, terrain))
         span = max(870.0, terrain.params.size * 2.5)
         self.water.upload([Instance((0, 0, 0), (span, 1, span), (0.1, 0.4, 0.5))])
         grid = terrain.params.grid
@@ -218,6 +227,8 @@ class Scene:
         if show_vegetation:
             for batch in self.static.values():
                 batch.draw()
+        for batch in self.shelters.values():
+            batch.draw()
         for batch in self.dynamic.values():
             batch.draw()
 

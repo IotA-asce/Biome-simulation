@@ -6,13 +6,14 @@ from collections import Counter, defaultdict, deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
-from math import sin, tau
+from math import hypot, sin, tau
 
 from biome_sim.core.prng import Mulberry32
 from biome_sim.habitat import Cell, Habitat
 
 STEP = 0.125  # Simulated seconds per tick.
 SEASON_LENGTH = 180.0
+BURROW_CAPACITY = 3
 
 
 class CarrotStage(StrEnum):
@@ -82,6 +83,10 @@ class Action(StrEnum):
     EAT = "eating"
     WATER = "drinking"
     COURT = "mating"
+    SEEK_BURROW = "fleeing to burrow"
+    BURROW = "sheltering in burrow"
+    DEN = "seeking den"
+    NEST = "at den"
 
 
 class Death(StrEnum):
@@ -145,6 +150,12 @@ class Animal:
     busy: float = 0.0
     gestation: float = 0.0
     mate_traits: Traits | None = None
+    shelter_time: float = 0.0
+    shelter_cooldown: float = 0.0
+
+    @property
+    def sheltered(self) -> bool:
+        return self.shelter_time > 0
 
     @property
     def adult(self) -> bool:
@@ -162,6 +173,7 @@ class Animal:
         ) - self.traits.sociability * 0.24
         return (
             self.adult
+            and not self.sheltered
             and self.cooldown <= 0
             and self.mate_traits is None
             and self.urge >= threshold
@@ -177,7 +189,11 @@ class Animal:
             if self.species == Species.FOX
             else 1.0
         )
-        pace = 1.0 if self.action in (Action.FLEE, Action.HUNT) else 0.78
+        pace = (
+            1.0
+            if self.action in (Action.FLEE, Action.HUNT, Action.SEEK_BURROW)
+            else 0.78
+        )
         growth = 1.0 if self.adult else 0.70
         return (
             RULES[self.species].speed
@@ -196,6 +212,8 @@ class LifeStats:
     carrots_eaten: int = 0
     carrots_rotted: int = 0
     drinks: int = 0
+    burrow_visits: int = 0
+    den_litters: int = 0
 
 
 class LifeSimulation:
@@ -207,10 +225,13 @@ class LifeSimulation:
         self.plants: dict[Cell, CarrotPatch] = {}
         self.stats = LifeStats()
         self.focus: Cell | None = None
+        self.burrows: set[Cell] = set()
+        self.dens: set[Cell] = set()
         self._next_id = 1
         self._water_routes = self._freshwater_routes()
         if populate:
             self._populate()
+            self._place_shelters(seed)
 
     @property
     def time(self) -> float:
@@ -282,6 +303,41 @@ class LifeSimulation:
                 self._choice(adjacent) if adjacent else territory,
                 adult=True,
             )
+
+    def _place_shelters(self, seed: int) -> None:
+        if not self.plants:
+            return
+        rng = Mulberry32(seed ^ 0x5348454C)
+        soils = self.habitat.land
+        candidates = [
+            cell
+            for cell, ground in soils.items()
+            if cell not in self.plants
+            and cell not in self.habitat.freshwater
+            and len(ground.neighbors) >= 2
+            and 2.0 <= ground.elevation <= 19
+            and ground.slope <= 0.44
+            and ground.moisture <= 0.72
+        ]
+        candidates.sort(key=lambda cell: rng.random())
+        for cell in candidates:
+            if all(
+                hypot(cell[0] - col, cell[1] - row) >= 6 for col, row in self.burrows
+            ):
+                self.burrows.add(cell)
+                if len(self.burrows) >= min(30, max(1, len(soils) // 90)):
+                    break
+        for cell in candidates:
+            if (
+                cell in self.burrows
+                or soils[cell].elevation < 3
+                or soils[cell].moisture > 0.61
+            ):
+                continue
+            if all(hypot(cell[0] - col, cell[1] - row) >= 13 for col, row in self.dens):
+                self.dens.add(cell)
+                if len(self.dens) >= min(7, max(1, len(soils) // 330)):
+                    break
 
     def _add_animal(
         self,
@@ -380,7 +436,11 @@ class LifeSimulation:
     def _advance_animal(self, animal: Animal) -> Death | None:
         rules = RULES[animal.species]
         moving = animal.next_cell is not None
-        sprint = moving and animal.action in (Action.HUNT, Action.FLEE)
+        sprint = moving and animal.action in (
+            Action.HUNT,
+            Action.FLEE,
+            Action.SEEK_BURROW,
+        )
         exertion = 1.09 if sprint else 1.0
         animal.age += STEP
         animal.hunger += (
@@ -403,6 +463,12 @@ class LifeSimulation:
                 1.0, animal.urge + STEP * (0.010 + 0.006 * animal.traits.sociability)
             )
         animal.cooldown = max(0.0, animal.cooldown - STEP)
+        animal.shelter_cooldown = max(0.0, animal.shelter_cooldown - STEP)
+        if animal.sheltered:
+            animal.shelter_time = max(0.0, animal.shelter_time - STEP)
+            if not animal.sheltered or max(animal.hunger, animal.thirst) >= 0.82:
+                animal.shelter_time = 0.0
+                animal.shelter_cooldown = 7.0
         animal.busy = max(0.0, animal.busy - STEP)
         if animal.mate_traits is not None:
             animal.gestation -= STEP
@@ -413,7 +479,9 @@ class LifeSimulation:
                 0.0, animal.stamina - STEP * drain / animal.traits.stamina
             )
             step_distance = STEP * animal.travel_speed
-            animal.distance_traveled += min(step_distance, (1.0 - animal.progress) * self.habitat.step)
+            animal.distance_traveled += min(
+                step_distance, (1.0 - animal.progress) * self.habitat.step
+            )
             animal.progress += step_distance / self.habitat.step
             if animal.progress >= 1.0:
                 animal.previous_cell = animal.cell
@@ -427,7 +495,11 @@ class LifeSimulation:
         return None
 
     def _route(
-        self, start: Cell, radius: int, matches: Callable[[Cell], bool]
+        self,
+        start: Cell,
+        radius: int,
+        matches: Callable[[Cell], bool],
+        first_steps: set[Cell] | None = None,
     ) -> Cell | None:
         if matches(start):
             return start
@@ -438,7 +510,11 @@ class LifeSimulation:
             if distance >= radius:
                 continue
             for neighbor in self.habitat.land[cell].neighbors:
-                if neighbor in seen:
+                if neighbor in seen or (
+                    distance == 0
+                    and first_steps is not None
+                    and neighbor not in first_steps
+                ):
                     continue
                 direction = neighbor if distance == 0 else first
                 if matches(neighbor):
@@ -456,34 +532,10 @@ class LifeSimulation:
         cell = animal.cell
         neighbors = self.habitat.land[cell].neighbors
         rabbit = animal.species == Species.RABBIT
-        if rabbit and neighbors:
-            fear_radius = 2 if animal.traits.boldness >= 0.60 else 3
-            threats = [
-                (c, r)
-                for c in range(cell[0] - fear_radius, cell[0] + fear_radius + 1)
-                for r in range(cell[1] - fear_radius, cell[1] + fear_radius + 1)
-                if abs(c - cell[0]) + abs(r - cell[1]) <= fear_radius
-                and any(
-                    other.species == Species.FOX for other in occupants.get((c, r), ())
-                )
-            ]
-            if threats and animal.stamina > 0.10:
-
-                def distance_to_threat(target: Cell) -> int:
-                    return min(
-                        abs(target[0] - c) + abs(target[1] - r) for c, r in threats
-                    )
-
-                safest = max(
-                    neighbors,
-                    key=lambda target: (
-                        distance_to_threat(target),
-                        target != animal.previous_cell,
-                    ),
-                )
-                if distance_to_threat(safest) >= distance_to_threat(cell):
-                    self._move(animal, safest, Action.FLEE)
-                    return None
+        if animal.sheltered:
+            return None
+        if rabbit and self._avoid_foxes(animal, occupants):
+            return None
 
         if (
             animal.stamina < (0.60 if animal.action == Action.REST else 0.18)
@@ -528,7 +580,9 @@ class LifeSimulation:
                 (
                     other
                     for other in occupants.get(cell, ())
-                    if other.species == Species.RABBIT and other.progress <= 0.44
+                    if other.species == Species.RABBIT
+                    and not other.sheltered
+                    and other.progress <= 0.44
                 ),
                 None,
             )
@@ -540,7 +594,7 @@ class LifeSimulation:
 
             def smells_prey(target: Cell) -> bool:
                 return target != cell and any(
-                    other.species == Species.RABBIT
+                    other.species == Species.RABBIT and not other.sheltered
                     for other in occupants.get(target, ())
                 )
 
@@ -550,6 +604,20 @@ class LifeSimulation:
             if prey_route is not None:
                 self._move(animal, prey_route, Action.HUNT)
                 return None
+
+        if (
+            self.dens
+            and animal.species == Species.FOX
+            and animal.mate_traits is not None
+        ):
+            if animal.gestation <= 13 and max(animal.hunger, animal.thirst) < 0.55:
+                den = self._route(cell, 14, self.dens.__contains__)
+                if den == cell:
+                    animal.action = Action.NEST
+                    return None
+                if den is not None:
+                    self._move(animal, den, Action.DEN)
+                    return None
 
         if (
             animal.receptive
@@ -594,6 +662,65 @@ class LifeSimulation:
         self._move(animal, self._choice(onward or neighbors), Action.ROAM)
         return None
 
+    def _avoid_foxes(self, animal: Animal, occupants: dict[Cell, list[Animal]]) -> bool:
+        cell = animal.cell
+        neighbors = self.habitat.land[cell].neighbors
+        fear = 2 if animal.traits.boldness >= 0.60 else 3
+        threats = [
+            (c, r)
+            for c in range(cell[0] - fear, cell[0] + fear + 1)
+            for r in range(cell[1] - fear, cell[1] + fear + 1)
+            if abs(c - cell[0]) + abs(r - cell[1]) <= fear
+            and any(
+                other.species == Species.FOX and not other.sheltered
+                for other in occupants.get((c, r), ())
+            )
+        ]
+
+        if not threats and animal.action != Action.SEEK_BURROW:
+            return False
+
+        def danger_distance(target: Cell) -> int:
+            return min(
+                (abs(target[0] - c) + abs(target[1] - r) for c, r in threats),
+                default=10,
+            )
+
+        safe_steps = {
+            target
+            for target in neighbors
+            if danger_distance(target) >= danger_distance(cell)
+        }
+        if self.burrows and animal.shelter_cooldown <= 0 and animal.hunger < 0.79:
+
+            def available(target: Cell) -> bool:
+                return (
+                    target in self.burrows
+                    and sum(other.sheltered for other in occupants.get(target, ()))
+                    < BURROW_CAPACITY
+                )
+
+            direction = self._route(cell, 7, available, safe_steps)
+            if direction == cell:
+                animal.shelter_time = 5.0 + (1.0 - animal.traits.boldness) * 3.0
+                animal.action = Action.BURROW
+                self.stats.burrow_visits += 1
+                return True
+            if direction is not None and animal.stamina > 0.10:
+                self._move(animal, direction, Action.SEEK_BURROW)
+                return True
+        if threats and safe_steps and animal.stamina > 0.10:
+            safest = max(
+                (target for target in neighbors if target in safe_steps),
+                key=lambda target: (
+                    danger_distance(target),
+                    target != animal.previous_cell,
+                ),
+            )
+            self._move(animal, safest, Action.FLEE)
+            return True
+        return False
+
     def _move(self, animal: Animal, next_cell: Cell, action: Action) -> None:
         animal.next_cell = next_cell
         animal.action = action
@@ -620,11 +747,20 @@ class LifeSimulation:
         count = min(
             int(self._range(1, litter_max + 1)), rules.maximum_population - living
         )
+        at_den = (
+            mother.species == Species.FOX
+            and mother.cell in self.dens
+            and mother.progress == 0
+        )
         for _ in range(count):
             sex = Sex.MALE if self.rng.random() < 0.5 else Sex.FEMALE
-            self._add_animal(
+            young = self._add_animal(
                 mother.species, sex, mother.cell, parents=(mother.traits, father_traits)
             )
+            if at_den:
+                young.shelter_time, young.action = 5.0, Action.NEST
+        if count and at_den:
+            self.stats.den_litters += 1
         self.stats.births[mother.species] += count
         mother.hunger = min(0.96, mother.hunger + 0.09)
         return count

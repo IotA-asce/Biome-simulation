@@ -215,3 +215,61 @@ def test_generated_river_banks_supply_freshwater() -> None:
     assert not habitat.springs
     assert habitat.freshwater <= habitat.land.keys()
     assert all(habitat.land[cell].elevation > 0 for cell in habitat.freshwater)
+
+
+def test_rabbits_route_to_burrows_and_keep_metabolizing_underground() -> None:
+    sim = LifeSimulation(line_habitat(7), 3, populate=False)
+    sim.burrows.add((3, 0))
+    rabbit = sim._add_animal(Species.RABBIT, Sex.FEMALE, (1, 0), adult=True)
+    fox = sim._add_animal(Species.FOX, Sex.MALE, (0, 0), adult=True)
+    rabbit.hunger, fox.hunger, fox.busy = 0.15, 0.1, 10
+    sim.step()
+    assert rabbit.action == Action.SEEK_BURROW
+    assert rabbit.next_cell == (2, 0)
+    advance(sim, 2)
+    assert rabbit.cell == (3, 0) and rabbit.sheltered
+    assert sim.stats.burrow_visits == 1
+    assert not rabbit.receptive
+
+    # A fox reaching the entrance cannot hunt a rabbit underground.
+    fox.cell, fox.hunger, fox.thirst, fox.busy = rabbit.cell, 0.85, 0, 0
+    previous_hunger = rabbit.hunger
+    sim.step()
+    assert rabbit.id in sim.animals and rabbit.sheltered
+    assert rabbit.hunger > previous_hunger
+    assert sim.stats.deaths[Species.RABBIT, Death.PREDATION] == 0
+
+    fox.busy = 10
+    advance(sim, rabbit.shelter_time + STEP)
+    assert not rabbit.sheltered and rabbit.shelter_cooldown > 0
+
+
+def test_burrows_limit_entry_capacity() -> None:
+    sim = LifeSimulation(line_habitat(), 3, populate=False)
+    sim.burrows.add((0, 0))
+    for _ in range(5):
+        sim._add_animal(Species.RABBIT, Sex.FEMALE, (0, 0), adult=True)
+    fox = sim._add_animal(Species.FOX, Sex.MALE, (0, 0), adult=True)
+    fox.busy = 10
+    sim.step()
+    assert sum(animal.sheltered for animal in sim.animals.values()) == 3
+    assert sim.stats.burrow_visits == 3
+
+
+def test_fox_mother_seeks_a_den_and_pups_emerge_after_birth() -> None:
+    sim = LifeSimulation(line_habitat(7, water=True), 21, populate=False)
+    sim.dens.add((3, 0))
+    mother = sim._add_animal(Species.FOX, Sex.FEMALE, (0, 0), adult=True)
+    father = sim._add_animal(Species.FOX, Sex.MALE, (0, 0), adult=True)
+    mother.hunger, mother.thirst = 0.1, 0.1
+    sim._mate(mother, father)
+    mother.gestation = 6.0
+    advance(sim, 3)
+    assert mother.cell == (3, 0) and mother.action == Action.NEST
+    advance(sim, 3)
+    assert sim.stats.den_litters == 1
+    cubs = [animal for animal in sim.animals.values() if not animal.adult]
+    assert len(cubs) == sim.stats.births[Species.FOX]
+    assert all(animal.sheltered and animal.cell == (3, 0) for animal in cubs)
+    advance(sim, 6)
+    assert all(not animal.sheltered for animal in cubs)

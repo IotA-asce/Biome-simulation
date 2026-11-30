@@ -34,10 +34,11 @@ Omit `--seed` to generate a new world at launch. A seed reproduces the terrain, 
 
 The 3D renderer uses shared depth for terrain, plants, and wildlife. The sky and water move with simulated time, and the sun casts shadows across the island. Use `Tab` and `F` to see a rabbit leave the ground and land or watch a fox plant its paws and step across slopes. `P` adjusts the 3D scene resolution while keeping the inspector sharp.
 
-## First ecosystem
+## Ecosystem
 
 - **Carrots** grow in fertile patches where elevation, slope, and soil moisture are suitable. Seasonal warmth and moisture control germination and growth. Green shoots mature into orange carrots, which stay edible for 34 simulated seconds before turning brown and rotting. Harvested and rotted patches can grow again from their seed banks.
 - **Rabbits** hop across connected land, seek ripe carrots when hungry, and flee nearby foxes. Boldness affects when they flee, while speed, endurance, and metabolism shape how they move and how often they need food.
+- **Burrows and dens** give animals places to go. Threatened rabbits can take cover in nearby three-animal burrows. Hunger keeps rising underground and the rabbit eventually emerges. Expectant foxes can seek a den, where newborn pups spend their first few simulated seconds.
 - **Foxes** hunt rabbits and drink at freshwater riverbanks or blue spring markers. Meals add weight, and enough excess weight slows travel. Boldness affects how far they search for prey.
 - **Both species** have male and female animals with overlapping personality ranges and different mating thresholds. Well-fed, mature, receptive partners can mate. Gestation produces litters with a mix of parental traits. Each animal has a seeded individual lifespan, and starvation, dehydration, or predation can end a life earlier.
 

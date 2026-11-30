@@ -85,6 +85,10 @@ def draw_life_hud(
                 f"{sim.stats.carrots_eaten} carrots eaten  ·  {hunts} hunts  ·  {sim.stats.drinks} drinks  ·  {dead} deaths",
                 muted,
             ),
+            (
+                f"{sim.stats.burrow_visits} burrow visits  ·  {sim.stats.den_litters} litters born at dens",
+                muted,
+            ),
         ],
     )
     animal = sim.animals.get(selected) if selected is not None else None
@@ -122,6 +126,10 @@ def draw_life_hud(
                     f"Thirst {animal.thirst:.0%}  ·  Weight {animal.weight:.2f}×{' (overweight)' if animal.overweight else ''}",
                     WATER_COLOR,
                 )
+            )
+        if animal.sheltered:
+            rows.append(
+                (f"Underground  ·  emerges in {animal.shelter_time:.0f}s", muted)
             )
         if animal.mate_traits is not None:
             rows.append(

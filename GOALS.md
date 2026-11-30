@@ -28,7 +28,7 @@ Implementation stack: Python, pygame-ce and OpenGL (ModernGL).
 
 ## First ecosystem iteration
 
-Carrots, rabbits, and foxes now share a seeded habitat. The model covers plant growth and rot, individual traits and lifespans, hunting, freshwater, and reproduction. The HUD exposes populations and individual needs, and the camera can follow an animal while the user adjusts simulation speed.
+Carrots, rabbits, and foxes now share a seeded habitat. The model covers plant growth and rot, individual traits and lifespans, hunting, freshwater, and reproduction. The HUD exposes populations and individual needs, and the camera can follow an animal while the user adjusts simulation speed. Burrows offer temporary refuge and expectant foxes can seek dens.
 
 ## Definition of “Done” (v1)
 
