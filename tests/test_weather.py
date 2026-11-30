@@ -58,3 +58,11 @@ def test_rain_enables_germination_and_dry_weather_increases_thirst() -> None:
     assert wet.plants[cell].stage == CarrotStage.GROWING
     assert dry.plants[cell].stage == CarrotStage.SEED
     assert dry.animals[1].thirst > wet.animals[1].thirst + 0.02
+
+
+def test_named_seasons_follow_the_existing_temperature_cycle() -> None:
+    from biome_sim.weather import SEASON_LENGTH, Season, season_at
+
+    assert tuple(season_at(i * SEASON_LENGTH / 4) for i in range(4)) == tuple(Season)
+    assert season_at(SEASON_LENGTH) == Season.SPRING
+    assert season_at(3 * SEASON_LENGTH / 4 + SEASON_LENGTH) == Season.WINTER

@@ -13,6 +13,7 @@ from biome_sim.life import STEP, CarrotStage, Death, LifeSimulation, Sex, Specie
 from biome_sim.pollination import Bloom
 from biome_sim.scenario import Scenario
 from biome_sim.terrain.terrain import Terrain, TerrainParams
+from biome_sim.weather import season_at
 
 
 def random_seed() -> int:
@@ -120,6 +121,7 @@ def report(sim: LifeSimulation, seed: int) -> dict[str, object]:
         },
         "weather": {
             "condition": sim.weather.condition,
+            "season": season_at(sim.time),
             "soil_moisture_delta": sim.weather.moisture_delta,
         },
         "aquatic": {

@@ -21,6 +21,8 @@ uniform int pass_type;
 uniform float time;
 uniform float wind;
 uniform float foliage;
+uniform float leaf_cover;
+uniform int mode;
 out vec3 world;
 out vec3 local_position;
 out vec3 normal;
@@ -38,9 +40,13 @@ vec3 rotate(vec3 p) {
     return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
 }
 void main() {
-    world = offset + rotate(in_position * scale);
+    vec3 shape_scale = scale;
+    if (mode == 6) {
+        shape_scale *= vec3(leaf_cover, .36+.64*leaf_cover, leaf_cover);
+    }
+    world = offset + rotate(in_position * shape_scale);
     local_position = in_position;
-    normal = normalize(rotate(in_normal / scale));
+    normal = normalize(rotate(in_normal / shape_scale));
     if (foliage > 0.0) {
         float tip = pow(clamp(0.5 + 0.5 * in_position.y, 0.0, 1.0), 2.0);
         float gust = .63 * sin(time * 1.27 + dot(offset.xz,vec2(.123,.149)))
@@ -71,6 +77,8 @@ uniform float sun_power;
 uniform float daylight_level;
 uniform float soil_shift;
 uniform float rain_strength;
+uniform float autumn;
+uniform float frost;
 uniform float foliage;
 uniform float time;
 uniform float terrain_size;
@@ -135,6 +143,7 @@ void main() {
                               smoothstep(.09, .49, steepness + .11*(broad-.5)));
         vec3 fertile = mix(vec3(.15,.255,.105), vec3(.39,.49,.225), broad);
         fertile *= .88 + .22*grass + .075*grains;
+        fertile = mix(fertile, fertile * vec3(1.26,1.035,.67), autumn*.68);
         vec3 soil = mix(vec3(.25,.22,.14),vec3(.40,.36,.24), grass);
         float bare = smoothstep(.52,.79, grass * .45 + broad * .55);
         vec3 low = mix(fertile,soil,bare*.66);
@@ -148,6 +157,9 @@ void main() {
         material = mix(material,sand,beach*(1.0-.59*stone_mix));
         vec3 seabed = mix(vec3(.052,.155,.165),vec3(.15,.29,.27), broad);
         material = mix(seabed, material, smoothstep(-7.2, .18, world.y));
+        float frozen = frost * smoothstep(7.0,19.0,world.y+3.6*(broad-.5));
+        frozen *= smoothstep(.54,.83,n.y) * (.58+.34*grass);
+        material = mix(material,vec3(.66,.71,.67),frozen*.82);
         float wetness = max(0.0, soil_shift) * smoothstep(.2, 2.5, world.y);
         float dryness = max(0.0, -soil_shift) * smoothstep(.3, 2.2, world.y);
         material = mix(material, material * vec3(.62,.76,.81), wetness * 3.4);
@@ -159,6 +171,11 @@ void main() {
         material *= .75 + .32*ridges + .16*mottling;
         float moss = (1.0-smoothstep(-.91,-.42,local_position.y)) * max(0.0,mottling-.2);
         material = mix(material,vec3(.23,.29,.125),moss);
+    } else if (mode == 6) {
+        float leaves = detail_noise(world.xz*3.5 + vec2(world.y*2.55));
+        vec3 gold = mix(vec3(.57,.28,.071),vec3(.69,.52,.137),.22+.68*leaves);
+        material = mix(color,gold,autumn*.96);
+        material *= .82 + leaves*.31;
     } else if (foliage > 0.0) {
         float foliage_pattern = detail_noise(world.xz * 3.3 + vec2(world.y * 1.6));
         material *= .84 + .29 * foliage_pattern;

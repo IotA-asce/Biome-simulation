@@ -20,10 +20,9 @@ from biome_sim.scenario import Scenario
 from biome_sim.shore import ShoreDrift
 from biome_sim.terrain.terrain import Terrain
 from biome_sim.wetlands import WetlandFrogs
-from biome_sim.weather import Condition, Weather, daylight
+from biome_sim.weather import SEASON_LENGTH, Condition, Weather, daylight
 
 STEP = 0.125  # Simulated seconds per tick.
-SEASON_LENGTH = 180.0
 BURROW_CAPACITY = 3
 FOX_BREEDING_WEIGHT = 1.03
 NEWBORN_SHELTER_SECONDS = 5.0

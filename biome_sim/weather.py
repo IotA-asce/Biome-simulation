@@ -9,10 +9,23 @@ from biome_sim.core.prng import Mulberry32
 
 
 DAY_CYCLE_SECONDS = 260.0
+SEASON_LENGTH = 180.0
 
 
 def daylight(time: float) -> float:
     return 0.48 + 0.48 * sin(time / DAY_CYCLE_SECONDS * tau + 1.0)
+
+
+class Season(StrEnum):
+    SPRING = "Spring"
+    SUMMER = "Summer"
+    AUTUMN = "Autumn"
+    WINTER = "Winter"
+
+
+def season_at(time: float) -> Season:
+    phase = (time + SEASON_LENGTH / 8) % SEASON_LENGTH
+    return tuple(Season)[int(phase / (SEASON_LENGTH / 4))]
 
 
 class Condition(StrEnum):

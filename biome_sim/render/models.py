@@ -14,6 +14,7 @@ from biome_sim.render.meadow import draw_meadow_models
 from biome_sim.render.mesh import Instance, Vec3
 from biome_sim.render.ocean import draw_fish_models
 from biome_sim.render.shorebirds import draw_coastal_birds
+from biome_sim.render.trees import broadleaf_tree
 from biome_sim.terrain.terrain import Terrain
 from biome_sim.vegetation.vegetation import VegetationField, VegKind
 
@@ -516,6 +517,9 @@ def vegetation_geometry(
             continue
         if v.kind == VegKind.TREE and y > 0 and not in_patch:
             size = 0.76 + v.scale * 0.86
+            if 2.15 < y < 18 and v.tint in (1, 4):
+                broadleaf_tree(parts, x, y, z, size, angle, tint)
+                continue
             parts["trunk"].append(
                 Instance(
                     (x, y + size * 1.21, z),

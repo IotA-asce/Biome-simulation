@@ -66,9 +66,11 @@ Use `--scenario` to change one starting condition while keeping the rest of the 
 
 ## 3D view
 
-The 3D renderer uses shared depth for terrain, plants, and wildlife. The sky and water move with simulated time, and the sun casts shadows across the island. Clouds move with the weather, conifer boughs and grass sway in gusts, and rain darkens the ground. Sand, upland rock, wet soil, and the seabed have distinct surface colors. Growing carrots put out fronds, and ripe and rotten crowns are visible above the soil. The night sky has stars and a moon. The 3D image uses anti-aliasing while HUD text stays sharp. Wind and rain have a soundscape, active hives buzz nearby, and animal footfalls are audible when following at 1× or 4× speed. Use `Tab` and `F` to watch a rabbit push off and land on uneven ground, or follow a fox as its legs bend around planted paws. `P` adjusts the 3D scene resolution while keeping the inspector sharp.
+The 3D renderer uses shared depth for terrain, plants, and wildlife. The sky and water move with simulated time, and the sun casts shadows across the island. Clouds move with the weather, conifer boughs, broadleaf crowns, and grass sway in gusts, and rain darkens the ground. Sand, upland rock, wet soil, and the seabed have distinct surface colors. Growing carrots put out fronds, and ripe and rotten crowns are visible above the soil. The night sky has stars and a moon. Broadleaf trees turn gold in autumn, shed their leaves in winter, and green up in spring. Frost appears on higher ground during the coldest part of the cycle. The 3D image uses anti-aliasing while HUD text stays sharp. Wind and rain have a soundscape, active hives buzz nearby, and animal footfalls are audible when following at 1× or 4× speed. Use `Tab` and `F` to watch a rabbit push off and land on uneven ground, or follow a fox as its legs bend around planted paws. `P` adjusts the 3D scene resolution while keeping the inspector sharp.
 
 ![In-engine rain pool with frogs at the shore, tadpoles, and rooted carrots](docs/assets/wetland.jpg)
+
+![In-engine autumn canopy on a coastal island](docs/assets/autumn.jpg)
 
 ## Ecosystem
 

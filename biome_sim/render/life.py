@@ -11,7 +11,7 @@ from biome_sim.habitat import Cell
 from biome_sim.life import THUMP_TICKS, CarrotStage, Death, LifeSimulation, Sex, Species
 from biome_sim.pollination import Bloom
 from biome_sim.scenario import Scenario
-from biome_sim.weather import daylight
+from biome_sim.weather import daylight, season_at
 
 CARROT_COLORS = {
     CarrotStage.GROWING: (168, 222, 99),
@@ -91,7 +91,7 @@ def _draw_overview(
     meadow = sim.pollination
     blooms = sum(flower.stage == Bloom.OPEN for flower in meadow.flowers.values())
     rows = [
-        (clock, ink),
+        (f"{clock}  ·  {season_at(sim.time)}", ink),
         (
             f"{sim.weather.condition.title()}  ·  {time_of_day}  ·  Soil moisture {100 * sim.weather.moisture_delta:+.0f} points",
             WATER_COLOR,

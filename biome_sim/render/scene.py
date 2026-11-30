@@ -33,7 +33,7 @@ from biome_sim.render.models import (
 )
 from biome_sim.terrain.terrain import Terrain
 from biome_sim.vegetation.vegetation import VegetationField
-from biome_sim.weather import DAY_CYCLE_SECONDS, Weather, daylight
+from biome_sim.weather import DAY_CYCLE_SECONDS, SEASON_LENGTH, Weather, daylight
 
 
 class Batch:
@@ -109,6 +109,7 @@ class Scene:
         self.shadow_texture.repeat_x = self.shadow_texture.repeat_y = False
         self.shadow_texture.filter = (gl.LINEAR, gl.LINEAR)
         self.shadow = ctx.framebuffer(depth_attachment=self.shadow_texture)
+        self.leaf_cover = 1.0
         self._shadow_frame: tuple[float, bool, bool, float, float] | None = None
         self.ctx.gc_mode = "auto"
         self.meshes = {
@@ -116,6 +117,7 @@ class Scene:
             "rock": sphere(6, 4),
             "cone": cone(0.035, 6),
             "pine": conifer_crown(),
+            "broadleaf": sphere(8, 5),
             "grass": grass_tuft(),
             "trunk": cone(0.72, 7),
         }
@@ -254,6 +256,12 @@ class Scene:
         self.sky["daylight_level"].value = sun_level
         self.sky["rain_strength"].value = weather.rain
         self.sky["submerged"].value = frame.cam_pos[1] < -0.25
+        season_phase = tau * time / SEASON_LENGTH
+        cover = max(0.0, min(1.0, (sin(season_phase - 0.27) + 0.87) / 0.82))
+        self.leaf_cover = cover * cover * (3 - 2 * cover)
+        self.program["leaf_cover"].value = max(self.leaf_cover, 0.06)
+        self.program["autumn"].value = max(0.0, -cos(season_phase - 0.15)) ** 2.3
+        self.program["frost"].value = max(0.0, -sin(season_phase) - 0.58) / 0.42
         self.program["daylight_level"].value = sun_level
         self.program["wind"].value = wind
         self.program["soil_shift"].value = weather.moisture_delta
@@ -270,10 +278,18 @@ class Scene:
         self.ground.draw()
         self.program["mode"].value = 0
         if show_vegetation:
-            foliage_bend = {"pine": 0.37, "cone": 0.19, "grass": 0.46}
+            foliage_bend = {
+                "pine": 0.37,
+                "broadleaf": 0.26,
+                "cone": 0.19,
+                "grass": 0.46,
+            }
+            materials = {"trunk": 5, "broadleaf": 6}
             for kind, batch in self.static.items():
+                if kind == "broadleaf" and self.leaf_cover <= 0.06:
+                    continue
                 self.program["foliage"].value = foliage_bend.get(kind, 0.0)
-                self.program["mode"].value = 5 if kind == "trunk" else 0
+                self.program["mode"].value = materials.get(kind, 0)
                 batch.draw()
             self.program["mode"].value = 0
             self.program["foliage"].value = 0.0
