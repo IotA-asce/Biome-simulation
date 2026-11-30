@@ -1,25 +1,20 @@
 from __future__ import annotations
 
-import time
 from math import exp
 
 import moderngl
 import pygame
 
-from biome_sim.core.prng import Mulberry32
 from biome_sim.habitat import Habitat
 from biome_sim.life import STEP, LifeSimulation
+from biome_sim.replay import advance_to, build_world
+from biome_sim.replay import random_seed as _random_seed
 from biome_sim.render.camera import OrbitCamera
 from biome_sim.render.history import draw_history
 from biome_sim.render.life import draw_life_hud
 from biome_sim.render.models import motion
 from biome_sim.render.scene import Scene
-from biome_sim.terrain.terrain import Terrain, TerrainParams
 from biome_sim.vegetation.vegetation import VegetationField
-
-
-def _random_seed() -> int:
-    return Mulberry32(time.time_ns()).random_u32()
 
 
 def _create_window(hidden: bool) -> moderngl.Context:
@@ -35,24 +30,40 @@ def _create_window(hidden: bool) -> moderngl.Context:
     return moderngl.create_context(require=330)
 
 
-def run(initial_seed: int | None = None, *, hidden: bool = False) -> None:
+def run(
+    initial_seed: int | None = None, *, hidden: bool = False, initial_tick: int = 0
+) -> None:
     pygame.display.init()
     pygame.font.init()
     try:
-        _run(initial_seed, hidden=hidden)
+        _run(initial_seed, hidden=hidden, initial_tick=initial_tick)
     finally:
         pygame.quit()
 
 
-def _run(initial_seed: int | None, *, hidden: bool) -> None:
+def _run(initial_seed: int | None, *, hidden: bool, initial_tick: int) -> None:
     ctx = _create_window(hidden)
     pygame.display.set_caption("Biome Simulation")
     scene = Scene(ctx)
     font = pygame.font.SysFont(None, 19)
     seed = _random_seed() if initial_seed is None else initial_seed & 0xFFFFFFFF
-    terrain = Terrain(TerrainParams(seed=seed))
+    terrain, life = build_world(seed)
+
+    def replay_progress() -> bool:
+        pygame.display.set_caption(
+            f"Biome Simulation · Replaying {life.time:.0f}/{initial_tick * STEP:.0f}s"
+        )
+        return all(
+            event.type != pygame.QUIT
+            and not (event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE)
+            for event in pygame.event.get()
+        )
+
+    if initial_tick:
+        if not advance_to(life, initial_tick, replay_progress):
+            return
+        pygame.display.set_caption("Biome Simulation")
     vegetation = VegetationField(terrain)
-    life = LifeSimulation(Habitat.from_terrain(terrain), seed)
     scene.load_world(terrain, vegetation, life)
     cam = OrbitCamera(yaw=0.9, pitch=0.65, distance=115.0, fov_deg=56.0, near=0.12)
 
@@ -65,7 +76,8 @@ def _run(initial_seed: int | None, *, hidden: bool) -> None:
             cam.distance = 98.0
 
     center()
-    paused = following = wireframe = underwater = False
+    paused = initial_tick > 0
+    following = wireframe = underwater = False
     vegetation_visible = True
     history_visible = False
     selected: int | None = None

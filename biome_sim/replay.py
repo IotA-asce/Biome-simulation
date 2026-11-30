@@ -1,0 +1,90 @@
+"""Run a seeded world to a fixed tick and report its current state."""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Callable
+from math import isfinite
+from time import time_ns
+
+from biome_sim.core.prng import Mulberry32
+from biome_sim.habitat import Habitat
+from biome_sim.life import STEP, CarrotStage, Death, LifeSimulation, Sex, Species
+from biome_sim.pollination import Bloom
+from biome_sim.terrain.terrain import Terrain, TerrainParams
+
+
+def random_seed() -> int:
+    return Mulberry32(time_ns()).random_u32()
+
+
+def ticks_at(seconds: str) -> int:
+    ticks = float(seconds) / STEP
+    if not isfinite(ticks) or ticks < 0:
+        raise ValueError("use finite, nonnegative simulated seconds")
+    return int(ticks)
+
+
+def build_world(seed: int) -> tuple[Terrain, LifeSimulation]:
+    terrain = Terrain(TerrainParams(seed=seed & 0xFFFFFFFF))
+    return terrain, LifeSimulation(Habitat.from_terrain(terrain), terrain.params.seed)
+
+
+def advance_to(
+    sim: LifeSimulation, tick: int, keep_going: Callable[[], bool] | None = None
+) -> bool:
+    if tick < sim.ticks:
+        raise ValueError("the target tick is earlier than the current state")
+    while sim.ticks < tick:
+        if keep_going is not None and not keep_going():
+            return False
+        end = min(tick, sim.ticks + 128)
+        for _ in range(sim.ticks, end):
+            sim.step()
+    return True
+
+
+def report(sim: LifeSimulation, seed: int) -> dict[str, object]:
+    animals = Counter((a.species, a.sex) for a in sim.animals.values())
+    carrots = Counter(p.stage for p in sim.plants.values())
+    flowers = Counter(p.stage for p in sim.pollination.flowers.values())
+    return {
+        "schema_version": 1,
+        "seed": seed & 0xFFFFFFFF,
+        "tick": sim.ticks,
+        "simulation_seconds": sim.time,
+        "animals": {
+            species.value: {
+                "living": sum(animals[species, sex] for sex in Sex),
+                "male": animals[species, Sex.MALE],
+                "female": animals[species, Sex.FEMALE],
+                "births": sim.stats.births[species],
+                "deaths": {
+                    cause.value: sim.stats.deaths[species, cause] for cause in Death
+                },
+            }
+            for species in Species
+        },
+        "carrots": {
+            **{stage.value: carrots[stage] for stage in CarrotStage},
+            "eaten": sim.stats.carrots_eaten,
+            "rotted": sim.stats.carrots_rotted,
+        },
+        "shelters": {
+            "burrow_visits": sim.stats.burrow_visits,
+            "den_litters": sim.stats.den_litters,
+        },
+        "drinks": sim.stats.drinks,
+        "weather": {
+            "condition": sim.weather.condition,
+            "soil_moisture_delta": sim.weather.moisture_delta,
+        },
+        "pollination": {
+            "flowers_open": flowers[Bloom.OPEN],
+            "flower_patches": len(sim.pollination.flowers),
+            "workers": len(sim.pollination.workers),
+            "hives": len(sim.pollination.hives),
+            "transfers": sim.pollination.transfers,
+            "hatches": sim.pollination.hatches,
+        },
+    }

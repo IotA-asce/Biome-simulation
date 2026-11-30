@@ -32,6 +32,15 @@ Omit `--seed` to generate a new world at launch. A seed reproduces the terrain, 
 | `P` | Cycle render scale |
 | `Esc` | Quit |
 
+## Replay a moment
+
+Open the viewer paused at a precise point in a seeded run, or report the same state as JSON without opening a window. Times are in simulated seconds and round down to the nearest tick. Press `Space` to resume the replay in the viewer.
+
+```bash
+.venv/bin/python main.py --seed 2026 --at 240
+.venv/bin/python main.py --seed 2026 --at 1800 --report
+```
+
 ## 3D view
 
 The 3D renderer uses shared depth for terrain, plants, and wildlife. The sky and water move with simulated time, and the sun casts shadows across the island. Clouds move with the weather, foliage sways in gusts, and rain darkens the ground. The night sky has stars and a moon. The 3D image uses anti-aliasing while HUD text stays sharp. Use `Tab` and `F` to watch a rabbit push off and land on uneven ground, or follow a fox as its legs bend around planted paws. `P` adjusts the 3D scene resolution while keeping the inspector sharp.
