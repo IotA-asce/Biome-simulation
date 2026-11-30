@@ -140,6 +140,7 @@ class Animal:
     action: Action = Action.ROAM
     previous_cell: Cell | None = None
     next_cell: Cell | None = None
+    distance_traveled: float = 0.0
     progress: float = 0.0
     busy: float = 0.0
     gestation: float = 0.0
@@ -411,7 +412,9 @@ class LifeSimulation:
             animal.stamina = max(
                 0.0, animal.stamina - STEP * drain / animal.traits.stamina
             )
-            animal.progress += STEP * animal.travel_speed / self.habitat.step
+            step_distance = STEP * animal.travel_speed
+            animal.distance_traveled += min(step_distance, (1.0 - animal.progress) * self.habitat.step)
+            animal.progress += step_distance / self.habitat.step
             if animal.progress >= 1.0:
                 animal.previous_cell = animal.cell
                 animal.cell = animal.next_cell

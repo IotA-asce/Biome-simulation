@@ -1,8 +1,8 @@
 # Project Goals
 
-This repo builds a 3D-ish biome simulation in iterative episodes (YouTube-friendly), starting from terrain generation and scaling up to vegetation, wildlife, and ecosystem dynamics.
+This repo builds a 3D biome simulation in iterative episodes (YouTube-friendly), starting from terrain generation and scaling up to vegetation, wildlife, and ecosystem dynamics.
 
-Implementation stack: Python + pygame (software 3D projection for early iterations).
+Implementation stack: Python, pygame-ce and OpenGL (ModernGL).
 
 ## Core Goals
 

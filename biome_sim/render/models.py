@@ -1,0 +1,456 @@
+"""World-space animals, vegetation and terrain-following animation."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from dataclasses import dataclass
+from math import atan2, cos, hypot, pi, sin
+
+from biome_sim.core.prng import Mulberry32
+from biome_sim.life import Action, Animal, CarrotStage, LifeSimulation, Species
+from biome_sim.render.mesh import Instance, Vec3
+from biome_sim.terrain.terrain import Terrain
+from biome_sim.vegetation.vegetation import VegetationField, VegKind
+
+Parts = dict[str, list[Instance]]
+
+
+@dataclass(frozen=True, slots=True)
+class Motion:
+    x: float
+    z: float
+    yaw: float
+    phase: float
+    distance: float
+    rise: float
+    pitch: float
+
+
+def _ease(t: float) -> float:
+    return t * t * (3 - 2 * t)
+
+
+def motion(
+    sim: LifeSimulation, animal: Animal, terrain: Terrain, elapsed: float
+) -> Motion:
+    x, z = sim.habitat.position(animal.cell)
+    previous = animal.previous_cell
+    last_yaw = (
+        atan2(animal.cell[0] - previous[0], animal.cell[1] - previous[1])
+        if previous
+        else animal.id * 2.4
+    )
+    phase, distance, rise, pitch = 0.0, animal.distance_traveled, 0.0, 0.0
+    yaw = last_yaw
+    if animal.next_cell is not None:
+        nx, nz = sim.habitat.position(animal.next_cell)
+        dx, dz = nx - x, nz - z
+        next_yaw = atan2(dx, dz)
+        phase = min(
+            1.0, animal.progress + elapsed * animal.travel_speed / sim.habitat.step
+        )
+        distance += (phase - animal.progress) * sim.habitat.step
+        offset = (next_yaw - last_yaw + pi) % (2 * pi) - pi
+        yaw = last_yaw + offset * _ease(min(1.0, phase * 3.5))
+        if animal.species == Species.RABBIT:
+            air = min(1.0, max(0.0, (phase - 0.15) / 0.72))
+            rise = (
+                4 * air * (1 - air) * (0.70 if animal.action == Action.FLEE else 0.49)
+            )
+            pitch = rise * (1 - 2 * air) * 0.85
+            phase_xz = _ease(phase)
+        else:
+            pitch = (
+                atan2(
+                    terrain.surface_height(nx, nz) - terrain.surface_height(x, z),
+                    hypot(dx, dz),
+                )
+                * 0.45
+            )
+            phase_xz = phase
+        x += dx * phase_xz
+        z += dz * phase_xz
+    return Motion(x, z, yaw, phase, distance, rise, pitch)
+
+
+def paw_cycle(distance: float, offset: float) -> tuple[float, float]:
+    """Give a planted paw equal and opposite motion to the fox's moving body."""
+    stride = 1.02
+    phase = (distance / stride + offset) % 1.0
+    if phase < 0.62:
+        return stride * (0.31 - phase), 0.0
+    swing = (phase - 0.62) / 0.38
+    return stride * (0.62 * _ease(swing) - 0.31), 0.21 * sin(pi * swing)
+
+
+def animal_parts(
+    parts: Parts, animal: Animal, pose: Motion, terrain: Terrain, time: float
+) -> None:
+    adult_size = 1.0 if animal.adult else 0.60 + min(0.35, animal.age * 0.012)
+    rabbit = animal.species == Species.RABBIT
+    size = adult_size * (0.85 if rabbit else 1.22)
+    horizontal_swell = 1.0 + (0.55 * max(0, animal.weight - 1.0) if not rabbit else 0.0)
+    ground = terrain.surface_height(pose.x, pose.z)
+    y0 = ground + pose.rise
+    moving = animal.next_cell is not None
+    grazing = animal.action in (Action.EAT, Action.WATER)
+    body = (0.68, 0.59, 0.48) if rabbit else (0.72, 0.24, 0.075)
+    back = (0.50, 0.42, 0.32) if rabbit else (0.61, 0.18, 0.07)
+    cream = (0.91, 0.85, 0.69)
+    dark = (0.088, 0.063, 0.055)
+    tint = 0.92 + 0.16 * (animal.id % 7) / 6
+    body = tuple(channel * tint for channel in body)
+    sy, cy = sin(pose.yaw), cos(pose.yaw)
+    passive_pitch = 0.045 * sin(time * 2 + animal.id)
+    pitch = pose.pitch if moving else passive_pitch
+    c, s = cos(pitch), sin(pitch)
+
+    def world(x: float, y: float, z: float, *, rotate_body: bool = True) -> Vec3:
+        if rotate_body:
+            y, z = 0.52 + c * (y - 0.52) + s * z, -s * (y - 0.52) + c * z
+        return (
+            pose.x + size * (x * cy + z * sy),
+            y0 + size * y,
+            pose.z + size * (-x * sy + z * cy),
+        )
+
+    def part(
+        shape: str,
+        x: float,
+        y: float,
+        z: float,
+        w: float,
+        h: float,
+        length: float,
+        color: Vec3,
+        p: float = 0.0,
+    ) -> None:
+        parts[shape].append(
+            Instance(
+                world(x, y, z),
+                (size * w, size * h, size * length),
+                color,
+                pose.yaw,
+                pitch + p,
+                animal.id,
+            )
+        )
+
+    if rabbit:
+        tuck = pose.rise * 0.24
+        crouch = 0.058 * (1.0 - min(1.0, pose.rise * 4)) if moving else 0.0
+        part("body", 0, 0.50 - crouch, -0.18, 0.38, 0.40 + crouch, 0.52, back)
+        part("body", 0, 0.48 - crouch, 0.15, 0.30, 0.32, 0.53, body)
+        part("body", 0, 0.54, -0.68, 0.18, 0.17, 0.17, cream)
+        head_y = 0.46 if grazing else 0.74 - crouch
+        head_z = 0.64 if grazing else 0.43
+        part("body", 0, head_y, head_z, 0.26, 0.27, 0.29, body)
+        part("body", 0, head_y - 0.10, head_z + 0.16, 0.19, 0.13, 0.17, cream)
+        for side in (-1, 1):
+            ear_pitch = -0.42 if animal.action == Action.FLEE else -0.13
+            part(
+                "body",
+                side * 0.12,
+                head_y + 0.43,
+                head_z - 0.09,
+                0.081,
+                0.33,
+                0.071,
+                body,
+                ear_pitch,
+            )
+            part(
+                "body",
+                side * 0.12,
+                head_y + 0.44,
+                head_z - 0.032,
+                0.050,
+                0.25,
+                0.025,
+                (0.72, 0.41, 0.38),
+                ear_pitch,
+            )
+            part(
+                "body",
+                side * 0.213,
+                head_y + 0.037,
+                head_z + 0.12,
+                0.047,
+                0.050,
+                0.042,
+                dark,
+            )
+            part(
+                "body", side * 0.228, 0.235 + tuck, -0.29, 0.19, 0.23, 0.30, back, -0.3
+            )
+            part(
+                "body",
+                side * 0.20,
+                0.09 + tuck,
+                -0.27 - 0.18 * pose.rise,
+                0.13,
+                0.11,
+                0.25,
+                body,
+            )
+            part(
+                "body",
+                side * 0.17,
+                0.10 + tuck,
+                0.40 + 0.18 * pose.rise,
+                0.09,
+                0.11,
+                0.17,
+                cream,
+            )
+        part("body", 0, head_y - 0.085, head_z + 0.282, 0.073, 0.048, 0.052, dark)
+        return
+
+    tail_pitch = 1.16 + 0.22 * sin(pose.distance * 4 + time * 1.3)
+    part("body", 0, 0.72, -0.13, 0.27 * horizontal_swell, 0.30, 0.65, body)
+    part("body", 0, 0.76, 0.30, 0.194, 0.31, 0.38, cream, 0.18)
+    part("body", 0, 0.65, -0.91, 0.18, 0.44, 0.16, back, tail_pitch)
+    part("body", 0, 0.52, -1.23, 0.14, 0.21, 0.13, cream, tail_pitch)
+    head_y, head_z = (0.43, 0.68) if grazing else (1.00, 0.52)
+    part("body", 0, head_y, head_z, 0.22, 0.22, 0.30, body, 0.16)
+    part("cone", 0, head_y - 0.095, head_z + 0.25, 0.16, 0.24, 0.15, cream, -1.42)
+    part("body", 0, head_y - 0.13, head_z + 0.476, 0.076, 0.058, 0.06, dark)
+    for side in (-1, 1):
+        part(
+            "cone",
+            side * 0.145,
+            head_y + 0.26,
+            head_z - 0.04,
+            0.12,
+            0.21,
+            0.095,
+            back,
+            -0.17,
+        )
+        part(
+            "cone",
+            side * 0.145,
+            head_y + 0.239,
+            head_z + 0.015,
+            0.066,
+            0.14,
+            0.04,
+            (0.72, 0.42, 0.31),
+            -0.17,
+        )
+        part(
+            "body",
+            side * 0.168,
+            head_y + 0.025,
+            head_z + 0.175,
+            0.044,
+            0.037,
+            0.040,
+            dark,
+        )
+        for front in (False, True):
+            shift, lift = (
+                paw_cycle(pose.distance / size, 0.5 if (side == 1) == front else 0.0)
+                if moving
+                else (0.0, 0.0)
+            )
+            paw_z = (0.45 if front else -0.48) + shift
+            leg_x = side * (0.163 if front else 0.196 * horizontal_swell)
+            paw_x, _, paw_world_z = world(leg_x, 0, paw_z, rotate_body=False)
+            paw_y = terrain.surface_height(paw_x, paw_world_z) + size * (0.076 + lift)
+            hip_x, hip_y, hip_z = world(leg_x, 0.61, 0.40 if front else -0.44)
+            midway = (
+                (paw_x + hip_x) / 2,
+                (paw_y + hip_y) / 2,
+                (paw_world_z + hip_z) / 2,
+            )
+            leg_length = hypot(hip_x - paw_x, hip_z - paw_world_z, hip_y - paw_y)
+            leg_pitch = atan2(
+                -((hip_x - paw_x) * sy + (hip_z - paw_world_z) * cy), hip_y - paw_y
+            )
+            parts["body"].append(
+                Instance(
+                    midway,
+                    (size * 0.085, leg_length * 0.57, size * 0.098),
+                    back,
+                    pose.yaw,
+                    leg_pitch,
+                    animal.id,
+                )
+            )
+            parts["body"].append(
+                Instance(
+                    (paw_x, paw_y, paw_world_z),
+                    (size * 0.085, size * 0.073, size * 0.14),
+                    dark,
+                    pose.yaw,
+                    0,
+                    animal.id,
+                )
+            )
+
+
+def life_geometry(sim: LifeSimulation, terrain: Terrain, elapsed: float) -> Parts:
+    parts: Parts = defaultdict(list)
+    for cell, patch in sim.plants.items():
+        if patch.stage == CarrotStage.SEED:
+            continue
+        x, z = sim.habitat.position(cell)
+        y = terrain.surface_height(x, z)
+        yaw = cell[0] * 0.38 + cell[1] * 2.4
+        if patch.stage in (CarrotStage.RIPE, CarrotStage.ROTTEN):
+            ripe = patch.stage == CarrotStage.RIPE
+            color = (1.0, 0.39, 0.075) if ripe else (0.40, 0.19, 0.105)
+            parts["cone"].append(
+                Instance(
+                    (x, y + 0.075, z),
+                    (0.19, 0.35, 0.19),
+                    color,
+                    yaw,
+                    pi if ripe else 1.1,
+                )
+            )
+        if patch.stage != CarrotStage.ROTTEN:
+            spread = (
+                min(0.33, 0.12 + patch.progress * 0.012)
+                if patch.stage == CarrotStage.GROWING
+                else 0.36
+            )
+            for i in range(3):
+                a = yaw + i * 2.094
+                parts["cone"].append(
+                    Instance(
+                        (
+                            x + sin(a) * spread * 0.42,
+                            y + 0.24 + spread * 0.37,
+                            z + cos(a) * spread * 0.42,
+                        ),
+                        (0.08, spread, 0.09),
+                        (0.31, 0.61, 0.18),
+                        a,
+                        -0.72,
+                    )
+                )
+    for cell in sim.habitat.springs:
+        x, z = sim.habitat.position(cell)
+        y = terrain.surface_height(x, z)
+        parts["body"].append(
+            Instance((x, y + 0.042, z), (0.74, 0.086, 0.60), (0.15, 0.53, 0.58))
+        )
+        for i in range(7):
+            a = i * 0.9
+            px, pz = x + 0.78 * cos(a), z + 0.63 * sin(a)
+            parts["body"].append(
+                Instance(
+                    (px, terrain.surface_height(px, pz) + 0.045, pz),
+                    (0.19, 0.11, 0.18),
+                    (0.41, 0.43, 0.39),
+                    a,
+                )
+            )
+    for animal in sim.animals.values():
+        pose = motion(sim, animal, terrain, elapsed)
+        animal_parts(parts, animal, pose, terrain, sim.time + elapsed)
+    return parts
+
+
+def vegetation_geometry(
+    terrain: Terrain, vegetation: VegetationField, sim: LifeSimulation
+) -> Parts:
+    parts: Parts = defaultdict(list)
+    rng = Mulberry32(terrain.params.seed ^ 0x4A37391F)
+    for v in vegetation.instances:
+        x, _, z = v.pos
+        y = terrain.surface_height(x, z)
+        angle = rng.random() * 6.28
+        tint = 0.76 + rng.random() * 0.40
+        spacing = sim.habitat.step
+        col = (x - sim.habitat.origin) / spacing
+        row = (z - sim.habitat.origin) / spacing
+        in_patch = (round(col), round(row)) in sim.plants and hypot(
+            col - round(col), row - round(row)
+        ) < 0.53
+        if v.kind == VegKind.TREE and y > 0 and not in_patch:
+            size = 0.76 + v.scale * 0.86
+            parts["trunk"].append(
+                Instance(
+                    (x, y + size * 1.21, z),
+                    (0.22 * size, 1.49 * size, 0.22 * size),
+                    (0.31, 0.20, 0.12),
+                    angle,
+                )
+            )
+            for layer in range(3):
+                width = size * (1.23 - 0.26 * layer)
+                color = (
+                    0.13 * tint + layer * 0.021,
+                    0.32 * tint + layer * 0.029,
+                    0.18 * tint + layer * 0.008,
+                )
+                parts["pine"].append(
+                    Instance(
+                        (x, y + size * (2.50 + 0.84 * layer), z),
+                        (width, 1.18 * size, width),
+                        color,
+                        angle + layer * 0.64,
+                    )
+                )
+        elif v.kind == VegKind.BUSH and y > 0 and not in_patch:
+            size = v.scale * 0.59 + 0.27
+            parts["rock"].append(
+                Instance(
+                    (x, y + size * 0.36, z),
+                    (size, size * 0.61, size * 0.86),
+                    (0.23 * tint, 0.43 * tint, 0.19 * tint),
+                    angle,
+                )
+            )
+        elif v.kind == VegKind.KELP and y < -0.18:
+            size = min(-y * 0.40, v.scale * 0.65 + 0.42)
+            parts["cone"].append(
+                Instance(
+                    (x, y + size * 0.88, z),
+                    (0.15 * size, size, 0.19 * size),
+                    (0.13, 0.40 * tint, 0.32),
+                    angle,
+                    0.19,
+                )
+            )
+    for i in range(3800):
+        half = terrain.params.size / 2
+        x = (rng.random() * 2 - 1) * half
+        z = (rng.random() * 2 - 1) * half
+        y = terrain.surface_height(x, z)
+        if y < 0.85:
+            continue
+        angle = 6.28 * rng.random()
+        slope = terrain.sample_slope(x, z)
+        if slope > 0.24 or y > 17:
+            size = 0.22 + 0.88 * rng.random()
+            parts["rock"].append(
+                Instance(
+                    (x, y + 0.15 * size, z),
+                    (size, 0.62 * size, 0.87 * size),
+                    (0.38, 0.37, 0.30),
+                    angle,
+                )
+            )
+        else:
+            size = 0.21 + rng.random() * 0.39
+            color = (0.29 + rng.random() * 0.11, 0.48, 0.16)
+            for blade in range(3):
+                a = angle + blade * 2.094
+                parts["cone"].append(
+                    Instance(
+                        (
+                            x + sin(a) * size * 0.21,
+                            y + size * 0.55,
+                            z + cos(a) * size * 0.21,
+                        ),
+                        (0.051, size, 0.067),
+                        color,
+                        a,
+                        -0.34,
+                    )
+                )
+    return parts

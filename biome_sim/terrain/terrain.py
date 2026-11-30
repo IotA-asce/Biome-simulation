@@ -413,6 +413,24 @@ class Terrain:
         hx1 = h01 + (h11 - h01) * tx
         return hx0 + (hx1 - hx0) * tz
 
+    def surface_height(self, x: float, z: float) -> float:
+        """Sample the two triangles used by the renderer instead of the bilinear field."""
+        p = self.params
+        limit = p.grid - 1
+        fx = max(0.0, min(limit, (x / p.size + 0.5) * limit))
+        fz = max(0.0, min(limit, (z / p.size + 0.5) * limit))
+        col, row = min(limit - 1, int(fx)), min(limit - 1, int(fz))
+        u, v = fx - col, fz - row
+        a, b = self._heights[row][col:col + 2]
+        c, d = self._heights[row + 1][col:col + 2]
+        if (row + col) % 2 == 0:
+            if u >= v:
+                return a + (b - a) * u + (d - b) * v
+            return a + (d - c) * u + (c - a) * v
+        if u + v <= 1:
+            return a + (b - a) * u + (c - a) * v
+        return d + (c - d) * (1 - u) + (b - d) * (1 - v)
+
     def sample_slope(self, x: float, z: float) -> float:
         p = self.params
         g = p.grid

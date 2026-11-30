@@ -2,11 +2,11 @@
 
 Watch carrots, rabbits, and foxes live on a procedurally generated archipelago. The islands come from seeded Perlin noise and the ecosystem changes as plants grow, animals search for resources and mates, and generations turn over.
 
-![Pygame render of seeded islands with ridges, beaches, water, and trees](docs/assets/archipelago.png)
+![In-engine 3D view of two foxes among pine trees, rabbits, and carrot patches](docs/assets/3d-wildlife.jpg)
 
 ## Run locally
 
-Use Python 3.12 or later.
+Use Python 3.12 or later and a graphics driver that supports OpenGL 3.3.
 
 ```bash
 python3 -m venv .venv
@@ -30,6 +30,10 @@ Omit `--seed` to generate a new world at launch. A seed reproduces the terrain, 
 | `P` | Cycle render scale |
 | `Esc` | Quit |
 
+## 3D view
+
+The 3D renderer uses shared depth for terrain, plants, and wildlife. The sky and water move with simulated time, and the sun casts shadows across the island. Use `Tab` and `F` to see a rabbit leave the ground and land or watch a fox plant its paws and step across slopes. `P` adjusts the 3D scene resolution while keeping the inspector sharp.
+
 ## First ecosystem
 
 - **Carrots** grow in fertile patches where elevation, slope, and soil moisture are suitable. Seasonal warmth and moisture control germination and growth. Green shoots mature into orange carrots, which stay edible for 34 simulated seconds before turning brown and rotting. Harvested and rotted patches can grow again from their seed banks.
@@ -43,7 +47,7 @@ The first populations start on one connected island. Lifetimes and seasons use c
 
 ![Underwater view of the same generated terrain with shallow seabed vegetation](docs/assets/underwater.png)
 
-Both terrain images come from the project’s software renderer. The terrain is a heightfield and the renderer projects and draws it from an orbit camera.
+This screenshot shows the original underwater view. The current renderer draws the seabed, kelp, and translucent water in 3D.
 
 ## Development
 
