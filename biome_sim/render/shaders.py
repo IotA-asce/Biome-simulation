@@ -190,3 +190,39 @@ void main() {
     frag = vec4(mix(texture(scene,uv).rgb, overlay.rgb, overlay.a),1.0);
 }
 """
+
+RAIN_VERTEX = """
+#version 330
+uniform vec3 eye;
+uniform vec3 right;
+uniform vec3 up;
+uniform vec3 forward;
+uniform vec3 projection;
+uniform float time;
+uniform float rain;
+out float visibility;
+float random(vec2 p) { return fract(sin(dot(p, vec2(14.789, 49.949))) * 43758.54); }
+void main() {
+    int index = gl_VertexID / 2;
+    vec2 tile = floor(eye.xz / 3.7) + vec2(index % 27 - 13, index / 27 - 13);
+    float scatter = random(tile);
+    vec2 xz = (tile + vec2(scatter, random(tile.yx + 4.5))) * 3.7;
+    float ceiling = (floor(eye.y / 14.0) + 2.0) * 14.0;
+    float height = ceiling - mod(time * (14.5 + scatter * 3.0) + scatter * 56.0, 56.0);
+    float tip = float(gl_VertexID % 2);
+    vec3 p = vec3(xz.x + height * 0.095 + tip * .065, height + tip * .70,
+                  xz.y + height * 0.045 + tip * .033);
+    vec3 ray = p - eye;
+    float depth = dot(ray, forward);
+    gl_Position = vec4(dot(ray,right) * projection.x,dot(ray,up) * projection.y,
+                       depth * 1.0004 - 2.0004 * projection.z,depth);
+    visibility = rain * (1.0 - smoothstep(26.0, 57.0, length(ray))) * smoothstep(1.0, 4.5, depth) * (.20 + tip * .17);
+}
+"""
+
+RAIN_FRAGMENT = """
+#version 330
+in float visibility;
+out vec4 frag;
+void main() { frag = vec4(.75, .88, 1.0, visibility); }
+"""

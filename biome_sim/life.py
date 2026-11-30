@@ -10,6 +10,7 @@ from math import hypot, sin, tau
 
 from biome_sim.core.prng import Mulberry32
 from biome_sim.habitat import Cell, Habitat
+from biome_sim.weather import Weather
 
 STEP = 0.125  # Simulated seconds per tick.
 SEASON_LENGTH = 180.0
@@ -220,6 +221,7 @@ class LifeSimulation:
     def __init__(self, habitat: Habitat, seed: int, *, populate: bool = True):
         self.habitat = habitat
         self.rng = Mulberry32(seed ^ 0x4C494645)
+        self.weather = Weather(seed)
         self.ticks = 0
         self.animals: dict[int, Animal] = {}
         self.plants: dict[Cell, CarrotPatch] = {}
@@ -391,7 +393,9 @@ class LifeSimulation:
         self.ticks += 1
         phase = tau * self.time / SEASON_LENGTH
         warmth = 0.57 + 0.32 * sin(phase)
-        moisture_offset = 0.10 * sin(phase + 1.7)
+        self.weather.step(STEP, warmth)
+        warmth += self.weather.warmth_delta
+        moisture_offset = 0.10 * sin(phase + 1.7) + self.weather.moisture_delta
         for cell, plant in self.plants.items():
             if plant.advance(
                 self.habitat.land[cell].moisture + moisture_offset, warmth
@@ -446,7 +450,9 @@ class LifeSimulation:
         animal.hunger += (
             STEP * rules.hunger_per_second * animal.traits.metabolism * exertion
         )
-        animal.thirst += STEP * rules.thirst_per_second * exertion
+        animal.thirst += (
+            STEP * rules.thirst_per_second * exertion * self.weather.thirst_multiplier
+        )
         if animal.age >= animal.lifespan:
             return Death.AGE
         if animal.hunger >= 1.0:

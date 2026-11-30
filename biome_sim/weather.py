@@ -1,0 +1,56 @@
+"""Deterministic weather and soil response for the simulated island."""
+
+from __future__ import annotations
+
+from enum import StrEnum
+from math import exp
+
+from biome_sim.core.prng import Mulberry32
+
+
+class Condition(StrEnum):
+    CLEAR = "clear"
+    RAIN = "rain"
+    DRY = "dry spell"
+
+
+class Weather:
+    def __init__(self, seed: int):
+        self._rng = Mulberry32(seed ^ 0x57454154)
+        self.condition = Condition.CLEAR
+        self.remaining = self._duration(8, 16)
+        self.rain = 0.0
+        self.dry = 0.0
+        self.moisture_delta = 0.0
+
+    @property
+    def warmth_delta(self) -> float:
+        return self.dry * 0.12 - self.rain * 0.14
+
+    @property
+    def thirst_multiplier(self) -> float:
+        return 1.0 + self.dry * 0.25 - self.rain * 0.16
+
+    def _duration(self, shortest: float, longest: float) -> float:
+        return shortest + (longest - shortest) * self._rng.random()
+
+    def step(self, dt: float, seasonal_warmth: float) -> None:
+        self.remaining -= dt
+        if self.remaining <= 0:
+            if self.condition != Condition.CLEAR:
+                self.condition = Condition.CLEAR
+                self.remaining += self._duration(14, 29)
+            elif self._rng.random() < 0.82 - 0.32 * seasonal_warmth:
+                self.condition = Condition.RAIN
+                self.remaining += self._duration(12, 28)
+            else:
+                self.condition = Condition.DRY
+                self.remaining += self._duration(15, 33)
+        response = 1 - exp(-dt / 2.3)
+        self.rain += (float(self.condition == Condition.RAIN) - self.rain) * response
+        self.dry += (float(self.condition == Condition.DRY) - self.dry) * response
+        wanted_moisture = 0.18 * self.rain - 0.17 * self.dry
+        time_constant = 7 if wanted_moisture > self.moisture_delta else 15
+        self.moisture_delta += (wanted_moisture - self.moisture_delta) * (
+            1 - exp(-dt / time_constant)
+        )

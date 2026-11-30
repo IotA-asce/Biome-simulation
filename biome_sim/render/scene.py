@@ -28,6 +28,7 @@ from biome_sim.render.models import (
 )
 from biome_sim.terrain.terrain import Terrain
 from biome_sim.vegetation.vegetation import VegetationField
+from biome_sim.weather import Weather
 
 
 class Batch:
@@ -88,6 +89,10 @@ class Scene:
             vertex_shader=shaders.QUAD_VERTEX,
             fragment_shader=shaders.COMPOSITE_FRAGMENT,
         )
+        self.rain_program = ctx.program(
+            vertex_shader=shaders.RAIN_VERTEX, fragment_shader=shaders.RAIN_FRAGMENT
+        )
+        self.rain_lines = ctx.vertex_array(self.rain_program, [])
         self.sky_quad = ctx.vertex_array(self.sky, [])
         self.compose_quad = ctx.vertex_array(self.compose, [])
         self.compose["scene"].value = 0
@@ -182,10 +187,10 @@ class Scene:
             self.hud.filter = (gl.LINEAR, gl.LINEAR)
             self.hud.repeat_x = self.hud.repeat_y = False
 
-    def _camera(self, frame: CameraFrame, time: float) -> None:
+    def _camera(self, frame: CameraFrame, time: float, weather: Weather) -> None:
         projection = (2 * frame.f / frame.w, 2 * frame.f / frame.h, frame.near)
         phase = (time / 260.0) * tau + 1.0
-        sun_power = 0.48 + 0.48 * sin(phase)
+        sun_power = (0.48 + 0.48 * sin(phase)) * (1 - 0.64 * weather.rain)
         sun = normalize(
             -0.62 + 0.17 * cos(phase),
             0.38 + 0.31 * sin(phase),
@@ -205,6 +210,23 @@ class Scene:
         ceiling = tuple(
             a + b * color_ratio for a, b in zip((0.042, 0.07, 0.14), (0.19, 0.40, 0.55))
         )
+        haze = tuple(
+            a + (b - a) * weather.rain * 0.65 for a, b in zip(haze, (0.40, 0.48, 0.48))
+        )
+        ceiling = tuple(
+            a + (b - a) * weather.rain * 0.82
+            for a, b in zip(ceiling, (0.31, 0.38, 0.43))
+        )
+        for name, value in (
+            ("eye", frame.cam_pos),
+            ("right", frame.right),
+            ("up", frame.up),
+            ("forward", frame.forward),
+            ("projection", projection),
+            ("time", time),
+            ("rain", weather.rain),
+        ):
+            self.rain_program[name].value = value
         for program in (self.program, self.sky):
             program["right"].value = frame.right
             program["up"].value = frame.up
@@ -255,7 +277,7 @@ class Scene:
         size = (max(1, round(window[0] * scale)), max(1, round(window[1] * scale)))
         self._allocate(size, window)
         self._upload(self.dynamic, life_geometry(sim, terrain, elapsed))
-        self._camera(frame, sim.time + elapsed)
+        self._camera(frame, sim.time + elapsed, sim.weather)
         self.program["selected_id"].value = selected or 0
         self.program["underwater"].value = underwater
         self.hud.use(1)
@@ -303,6 +325,10 @@ class Scene:
             self.ctx.enable(gl.BLEND)
             self.ctx.blend_func = gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA
         self._water()
+        if sim.weather.rain > 0.04 and frame.cam_pos[1] > 0:
+            self.ctx.enable(gl.BLEND)
+            self.ctx.blend_func = gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA
+            self.rain_lines.render(mode=gl.LINES, vertices=2 * 27 * 27)
         return picked
 
     def present(self, surface: pygame.Surface) -> None:

@@ -2,7 +2,7 @@
 
 Watch carrots, rabbits, and foxes live on a procedurally generated archipelago. The islands come from seeded Perlin noise and the ecosystem changes as plants grow, animals search for resources and mates, and generations turn over.
 
-![In-engine 3D view of two foxes among pine trees, rabbits, and carrot patches](docs/assets/3d-wildlife.jpg)
+![In-engine 3D view of a fox, rabbits, and carrot patches in a rainy forest](docs/assets/3d-wildlife.jpg)
 
 ## Run locally
 
@@ -32,10 +32,11 @@ Omit `--seed` to generate a new world at launch. A seed reproduces the terrain, 
 
 ## 3D view
 
-The 3D renderer uses shared depth for terrain, plants, and wildlife. The sky and water move with simulated time, and the sun casts shadows across the island. Use `Tab` and `F` to see a rabbit leave the ground and land or watch a fox plant its paws and step across slopes. `P` adjusts the 3D scene resolution while keeping the inspector sharp.
+The 3D renderer uses shared depth for terrain, plants, and wildlife. The sky and water move with simulated time, and the sun casts shadows across the island. Rain is drawn in world space and can be seen from the ground or an overhead view. Use `Tab` and `F` to see a rabbit leave the ground and land or watch a fox plant its paws and step across slopes. `P` adjusts the 3D scene resolution while keeping the inspector sharp.
 
 ## Ecosystem
 
+- **Weather** alternates between clear periods, rain, and dry spells. Soil stays wetter for a time after rain ends. Wet and dry periods change which carrot patches can grow, and dry spells make foxes thirstier.
 - **Carrots** grow in fertile patches where elevation, slope, and soil moisture are suitable. Seasonal warmth and moisture control germination and growth. Green shoots mature into orange carrots, which stay edible for 34 simulated seconds before turning brown and rotting. Harvested and rotted patches can grow again from their seed banks.
 - **Rabbits** hop across connected land, seek ripe carrots when hungry, and flee nearby foxes. Boldness affects when they flee, while speed, endurance, and metabolism shape how they move and how often they need food.
 - **Burrows and dens** give animals places to go. Threatened rabbits can take cover in nearby three-animal burrows. Hunger keeps rising underground and the rabbit eventually emerges. Expectant foxes can seek a den, where newborn pups spend their first few simulated seconds.

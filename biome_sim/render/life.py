@@ -70,6 +70,10 @@ def draw_life_hud(
         [
             (clock, ink),
             (
+                f"{sim.weather.condition.title()}  ·  Soil moisture {100 * sim.weather.moisture_delta:+.0f} points",
+                WATER_COLOR,
+            ),
+            (
                 f"Carrots  {stages[CarrotStage.RIPE]} ripe  /  {stages[CarrotStage.GROWING]} growing  /  {stages[CarrotStage.ROTTEN]} rotten",
                 CARROT_COLORS[CarrotStage.RIPE],
             ),
