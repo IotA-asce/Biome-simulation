@@ -1,7 +1,9 @@
 import argparse
 import json
+from pathlib import Path
 
 from biome_sim.audit import compare, comparison_table, parse_seeds
+from biome_sim.bookmarks import load
 from biome_sim.replay import advance_to, build_world, random_seed, report, ticks_at
 from biome_sim.scenario import Scenario
 
@@ -17,6 +19,9 @@ def main(argv: list[str] | None = None) -> None:
         metavar="SEED,SEED,...",
         type=parse_seeds,
         help="Compare several seeds without opening a window.",
+    )
+    seeds.add_argument(
+        "--open-replay", metavar="FILE", type=Path, help="Open a saved replay bookmark."
     )
     parser.add_argument(
         "--at",
@@ -34,29 +39,44 @@ def main(argv: list[str] | None = None) -> None:
         "--scenario",
         type=Scenario,
         choices=list(Scenario),
-        default=Scenario.NATURAL,
+        default=None,
         help="Choose a controlled starting condition.",
     )
     args = parser.parse_args(argv)
+    scenario = args.scenario or Scenario.NATURAL
+    view = None
+    seed, target = args.seed, args.at or 0
+    if args.open_replay is not None:
+        if args.at is not None or args.scenario is not None:
+            parser.error("--open-replay already supplies a time and scenario")
+        try:
+            bookmark = load(args.open_replay)
+        except (OSError, ValueError, OverflowError) as error:
+            parser.error(f"could not open replay: {error}")
+        seed, target, scenario, view = (
+            bookmark.seed,
+            bookmark.tick,
+            bookmark.scenario,
+            bookmark.view,
+        )
     if args.compare is not None:
         result = compare(
             args.compare,
             args.at if args.at is not None else ticks_at("600"),
-            args.scenario,
+            scenario,
         )
         print(json.dumps(result, indent=2) if args.report else comparison_table(result))
         return
-    target = args.at or 0
     if args.report:
-        seed = args.seed if args.seed is not None else random_seed()
-        _, life = build_world(seed, args.scenario)
+        seed = seed if seed is not None else random_seed()
+        _, life = build_world(seed, scenario)
         advance_to(life, target)
         print(json.dumps(report(life, seed), indent=2))
         return
 
     from biome_sim.app import run
 
-    run(args.seed, initial_tick=target, scenario=args.scenario)
+    run(seed, initial_tick=target, scenario=scenario, initial_view=view)
 
 
 if __name__ == "__main__":

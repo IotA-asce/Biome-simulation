@@ -5,6 +5,7 @@ from math import cos, exp, hypot, sin
 import moderngl
 import pygame
 
+from biome_sim.bookmarks import Bookmark, View, save
 from biome_sim.habitat import Habitat
 from biome_sim.life import STEP, LifeSimulation
 from biome_sim.replay import advance_to, build_world
@@ -39,17 +40,29 @@ def run(
     hidden: bool = False,
     initial_tick: int = 0,
     scenario: Scenario = Scenario.NATURAL,
+    initial_view: View | None = None,
 ) -> None:
     pygame.display.init()
     pygame.font.init()
     try:
-        _run(initial_seed, hidden=hidden, initial_tick=initial_tick, scenario=scenario)
+        _run(
+            initial_seed,
+            hidden=hidden,
+            initial_tick=initial_tick,
+            scenario=scenario,
+            initial_view=initial_view,
+        )
     finally:
         pygame.quit()
 
 
 def _run(
-    initial_seed: int | None, *, hidden: bool, initial_tick: int, scenario: Scenario
+    initial_seed: int | None,
+    *,
+    hidden: bool,
+    initial_tick: int,
+    scenario: Scenario,
+    initial_view: View | None,
 ) -> None:
     ctx = _create_window(hidden)
     pygame.display.set_caption("Biome Simulation")
@@ -98,6 +111,17 @@ def _run(
     hive_cursor = -1
     school_cursor = -1
     tracked_school: int | None = None
+    if initial_view is not None:
+        cam.target, cam.yaw, cam.pitch, cam.distance = (
+            initial_view.target,
+            initial_view.yaw,
+            initial_view.pitch,
+            initial_view.distance,
+        )
+        underwater, selected = initial_view.underwater, initial_view.selected
+        paused = True
+    notice = ""
+    notice_time = 0.0
     elapsed = 0.0
     speed = 1
     speeds = {pygame.K_1: 1, pygame.K_2: 4, pygame.K_3: 12}
@@ -187,6 +211,22 @@ def _run(
                     cam.target = schools[tracked_school].center()
                     cam.distance, cam.pitch = 9.5, 0.12
                     selected, following, underwater = None, False, True
+                elif key == pygame.K_F5:
+                    view = View(
+                        cam.target,
+                        cam.yaw,
+                        cam.pitch,
+                        cam.distance,
+                        underwater,
+                        selected,
+                    )
+                    try:
+                        path = save(Bookmark(seed, life.ticks, scenario, view))
+                        notice = f"Replay saved in {path.parent}/"
+                        print(path)
+                    except (OSError, ValueError):
+                        notice = "Replay could not be saved"
+                    notice_time = 4.0
                 elif key == pygame.K_n:
                     audio.toggle()
                 elif key == pygame.K_h:
@@ -331,6 +371,18 @@ def _run(
             if overview is None:
                 overview = Overview(terrain)
             overview.draw(hud, font, life, cam.target, selected, elapsed)
+        if notice_time > 0:
+            notice_time = max(0.0, notice_time - frame_seconds)
+            label = font.render(notice, True, (242, 232, 193))
+            top = hud.get_height() - 69
+            box = pygame.Rect(
+                hud.get_width() // 2 - label.get_width() // 2 - 9,
+                top,
+                label.get_width() + 18,
+                label.get_height() + 10,
+            )
+            pygame.draw.rect(hud, (13, 21, 24, 237), box, border_radius=5)
+            hud.blit(label, (box.x + 9, box.y + 5))
         audio.update(
             life,
             cam.position(),

@@ -23,6 +23,7 @@ Omit `--seed` to generate a new world at launch. A seed reproduces the terrain, 
 | `Home` | Return to the habitat overview |
 | `M` | Open the map. Click a point to move the camera there |
 | `N` | Mute or resume the soundscape |
+| `F5` | Save the current seed, tick and view as a replay bookmark |
 | Mouse wheel | Zoom |
 | Click an animal or press `Tab` | Inspect needs, traits, age, and current behavior |
 | `F` | Follow the selected animal or return to the habitat if none is selected |
@@ -45,6 +46,8 @@ Open the viewer paused at a precise point in a seeded run, or report the same st
 .venv/bin/python main.py --seed 2026 --at 240
 .venv/bin/python main.py --seed 2026 --at 1800 --report
 ```
+
+In the viewer, `F5` saves a new file under `replays/` and prints its path. Open it with `--open-replay FILE` to reconstruct that point in the same simulation version and restore the camera and selected animal. Add `--report` to read the bookmarked world's results without a window.
 
 Compare several seeds at the same simulated time in a terminal table. Add `--report` to include the initial counts, observed peaks, first sampled disappearances, and full final metrics as JSON. The comparison samples every two simulated seconds and defaults to ten simulated minutes.
 

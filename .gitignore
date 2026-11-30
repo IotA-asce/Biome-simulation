@@ -212,3 +212,6 @@ node_modules/
 # Local video planning + scripts (kept out of git)
 plans/
 content/
+
+# Local replay bookmarks
+replays/
