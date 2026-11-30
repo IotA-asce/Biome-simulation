@@ -98,7 +98,7 @@ def draw_life_hud(
                 muted,
             ),
             (
-                f"Burrow visits {sim.stats.burrow_visits}  ·  Den litters {sim.stats.den_litters}",
+                f"Burrow visits {sim.stats.burrow_visits}  ·  Litters {sim.stats.burrow_litters} burrow / {sim.stats.den_litters} den",
                 muted,
             ),
             (
@@ -143,6 +143,9 @@ def draw_life_hud(
                     WATER_COLOR,
                 )
             )
+        if not animal.adult and animal.mother_id is not None:
+            mother_note = " · deceased" if animal.mother_id not in sim.animals else ""
+            rows.append((f"Mother #{animal.mother_id}{mother_note}", muted))
         if animal.sheltered:
             rows.append(
                 (f"Underground  ·  emerges in {animal.shelter_time:.0f}s", muted)

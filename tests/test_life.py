@@ -327,3 +327,30 @@ def test_fox_mothers_need_body_reserves_to_breed() -> None:
     assert not fox.receptive
     fox.weight = 1.07
     assert fox.receptive
+
+
+def test_rabbit_mother_uses_a_burrow_as_a_nursery() -> None:
+    sim = LifeSimulation(line_habitat(6), 21, populate=False)
+    sim.burrows.add((2, 0))
+    mother = sim._add_animal(Species.RABBIT, Sex.FEMALE, (0, 0), adult=True)
+    father = sim._add_animal(Species.RABBIT, Sex.MALE, (0, 0), adult=True)
+    mother.hunger = 0.10
+    sim._mate(mother, father)
+    mother.gestation = 5
+    advance(sim, 4)
+    assert (
+        mother.cell == (2, 0) and mother.sheltered and mother.action == Action.NURSERY
+    )
+    advance(sim, 1)
+    assert sim.stats.burrow_litters == 1
+    young = [animal for animal in sim.animals.values() if animal.mother_id == mother.id]
+    assert len(young) == sim.stats.births[Species.RABBIT] > 0
+    assert all(animal.sheltered and animal.cell == (2, 0) for animal in young)
+
+    fox = sim._add_animal(Species.FOX, Sex.MALE, (2, 0), adult=True)
+    fox.hunger, fox.thirst = 0.80, 0.10
+    sim.step()
+    assert sim.stats.deaths[Species.RABBIT, Death.PREDATION] == 0
+    fox.busy = 10
+    advance(sim, 5)
+    assert all(not animal.sheltered for animal in young)

@@ -73,6 +73,7 @@ def report(sim: LifeSimulation, seed: int) -> dict[str, object]:
         "shelters": {
             "burrow_visits": sim.stats.burrow_visits,
             "den_litters": sim.stats.den_litters,
+            "burrow_litters": sim.stats.burrow_litters,
         },
         "drinks": sim.stats.drinks,
         "weather": {

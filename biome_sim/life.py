@@ -18,6 +18,7 @@ STEP = 0.125  # Simulated seconds per tick.
 SEASON_LENGTH = 180.0
 BURROW_CAPACITY = 3
 FOX_BREEDING_WEIGHT = 1.03
+NEWBORN_SHELTER_SECONDS = 5.0
 
 
 class CarrotStage(StrEnum):
@@ -93,6 +94,8 @@ class Action(StrEnum):
     BURROW = "sheltering in burrow"
     DEN = "seeking den"
     NEST = "at den"
+    SEEK_NURSERY = "seeking nursery"
+    NURSERY = "nesting in burrow"
 
 
 class Death(StrEnum):
@@ -158,6 +161,7 @@ class Animal:
     mate_traits: Traits | None = None
     shelter_time: float = 0.0
     shelter_cooldown: float = 0.0
+    mother_id: int | None = None
 
     @property
     def sheltered(self) -> bool:
@@ -226,6 +230,7 @@ class LifeStats:
     drinks: int = 0
     burrow_visits: int = 0
     den_litters: int = 0
+    burrow_litters: int = 0
 
 
 class LifeSimulation:
@@ -657,19 +662,8 @@ class LifeSimulation:
                 self._move(animal, prey_route, Action.HUNT)
                 return None
 
-        if (
-            self.dens
-            and animal.species == Species.FOX
-            and animal.mate_traits is not None
-        ):
-            if animal.gestation <= 13 and max(animal.hunger, animal.thirst) < 0.55:
-                den = self._route(cell, 14, self.dens.__contains__)
-                if den == cell:
-                    animal.action = Action.NEST
-                    return None
-                if den is not None:
-                    self._move(animal, den, Action.DEN)
-                    return None
+        if self._seek_birth_site(animal, occupants):
+            return None
 
         if not looking_for_mate and self._seek_mate(animal, occupants, population):
             return None
@@ -751,6 +745,50 @@ class LifeSimulation:
         self._move(animal, route, Action.MATE)
         return True
 
+    def _burrow_open(self, cell: Cell, occupants: dict[Cell, list[Animal]]) -> bool:
+        # Kits in their first few seconds are in the nest chamber. The entrance tunnel
+        # limits the number of independently moving rabbits that can shelter here.
+        return (
+            cell in self.burrows
+            and sum(
+                other.sheltered and other.age >= NEWBORN_SHELTER_SECONDS
+                for other in occupants.get(cell, ())
+            )
+            < BURROW_CAPACITY
+        )
+
+    def _seek_birth_site(
+        self, animal: Animal, occupants: dict[Cell, list[Animal]]
+    ) -> bool:
+        if animal.mate_traits is None or max(animal.hunger, animal.thirst) >= 0.55:
+            return False
+        cell = animal.cell
+        if animal.species == Species.RABBIT:
+            if not self.burrows or animal.gestation > 7 or animal.shelter_cooldown > 0:
+                return False
+            nest = self._route(
+                cell, 8, lambda location: self._burrow_open(location, occupants)
+            )
+            if nest == cell:
+                animal.shelter_time = max(1.25, animal.gestation + 1.25)
+                animal.action = Action.NURSERY
+                self.stats.burrow_visits += 1
+                return True
+            if nest is not None:
+                self._move(animal, nest, Action.SEEK_NURSERY)
+                return True
+            return False
+        if not self.dens or animal.gestation > 13:
+            return False
+        den = self._route(cell, 14, self.dens.__contains__)
+        if den == cell:
+            animal.action = Action.NEST
+            return True
+        if den is not None:
+            self._move(animal, den, Action.DEN)
+            return True
+        return False
+
     def _avoid_foxes(self, animal: Animal, occupants: dict[Cell, list[Animal]]) -> bool:
         cell = animal.cell
         neighbors = self.habitat.land[cell].neighbors
@@ -786,15 +824,12 @@ class LifeSimulation:
             if danger_distance(target) >= danger_distance(cell)
         }
         if self.burrows and animal.shelter_cooldown <= 0 and animal.hunger < 0.79:
-
-            def available(target: Cell) -> bool:
-                return (
-                    target in self.burrows
-                    and sum(other.sheltered for other in occupants.get(target, ()))
-                    < BURROW_CAPACITY
-                )
-
-            direction = self._route(cell, 7, available, safe_steps)
+            direction = self._route(
+                cell,
+                7,
+                lambda location: self._burrow_open(location, occupants),
+                safe_steps,
+            )
             if direction == cell:
                 animal.shelter_time = 5.0 + (1.0 - animal.traits.boldness) * 3.0
                 animal.action = Action.BURROW
@@ -848,15 +883,24 @@ class LifeSimulation:
             and mother.cell in self.dens
             and mother.progress == 0
         )
+        at_nursery = (
+            mother.species == Species.RABBIT
+            and mother.sheltered
+            and mother.cell in self.burrows
+        )
         for _ in range(count):
             sex = Sex.MALE if self.rng.random() < 0.5 else Sex.FEMALE
             young = self._add_animal(
                 mother.species, sex, mother.cell, parents=(mother.traits, father_traits)
             )
-            if at_den:
-                young.shelter_time, young.action = 5.0, Action.NEST
+            young.mother_id = mother.id
+            if at_den or at_nursery:
+                young.shelter_time = NEWBORN_SHELTER_SECONDS
+                young.action = Action.NEST if at_den else Action.NURSERY
         if count and at_den:
             self.stats.den_litters += 1
+        if count and at_nursery:
+            self.stats.burrow_litters += 1
         self.stats.births[mother.species] += count
         mother.hunger = min(0.96, mother.hunger + 0.09)
         return count
