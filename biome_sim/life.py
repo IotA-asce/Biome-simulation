@@ -582,6 +582,18 @@ class LifeSimulation:
                 fish=sum(len(school.fish) for school in self.aquatic.schools)
                 if self.aquatic is not None
                 else 0,
+                bees_total=len(self.pollination.workers),
+                frogs=self.wetlands.living,
+                tadpoles=self.wetlands.tadpoles,
+                wet_pools=len(self.pools.active),
+                birds=sum(len(colony.birds) for colony in self.coastal.colonies)
+                if self.coastal is not None
+                else 0,
+                occupied_nests=sum(
+                    bool(colony.birds) for colony in self.coastal.colonies
+                )
+                if self.coastal is not None
+                else 0,
             )
         )
 

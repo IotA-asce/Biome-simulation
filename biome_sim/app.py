@@ -12,7 +12,12 @@ from biome_sim.life import STEP, LifeSimulation
 from biome_sim.replay import advance_to, build_world
 from biome_sim.replay import random_seed as _random_seed
 from biome_sim.render.camera import OrbitCamera
-from biome_sim.render.history import draw_history
+from biome_sim.render.history import (
+    HistoryView,
+    draw_history,
+    history_region,
+    history_tab_at,
+)
 from biome_sim.render.life import draw_life_hud
 from biome_sim.render.models import motion
 from biome_sim.render.observer import (
@@ -122,7 +127,7 @@ def _run(
     guide_visible = False
     guide_offset = 0
     history_visible = False
-    pollinator_history = False
+    history_view = HistoryView.LAND
     map_visible = False
     overview: Overview | None = None
     selected: int | None = None
@@ -151,7 +156,7 @@ def _run(
     clock = pygame.time.Clock()
     pressed_at: tuple[int, int] | None = None
     dragged = False
-    map_press = guide_press = False
+    map_press = guide_press = history_press = False
     control_press: int | None = None
     hud: pygame.Surface | None = None
     running = True
@@ -161,6 +166,8 @@ def _run(
         toolbar_top = controls[0][2].top
         map_bottom = max(94, window[1] - toolbar_top + 43)
         guide_bounds = guide_region(window, toolbar_top)
+        history_bottom = max(55, window[1] - toolbar_top + 16)
+        history_bounds = history_region(window, history_bottom)
         guide_offset = min(
             guide_offset, max(0, len(GUIDE) - guide_row_limit(guide_bounds))
         )
@@ -285,7 +292,7 @@ def _run(
                     audio.toggle()
                 elif key == pygame.K_h:
                     if getattr(event, "mod", 0) & pygame.KMOD_SHIFT:
-                        pollinator_history = not pollinator_history
+                        history_view = history_view.next()
                         history_visible = True
                     else:
                         history_visible = not history_visible
@@ -331,9 +338,10 @@ def _run(
                 pressed_at = event.pos
                 dragged = False
                 control_press = control_at(controls, event.pos)
-                guide_press = guide_visible and guide_region(
-                    window, toolbar_top
-                ).collidepoint(event.pos)
+                guide_press = guide_visible and guide_bounds.collidepoint(event.pos)
+                history_press = history_visible and history_bounds.collidepoint(
+                    event.pos
+                )
                 map_press = map_visible and map_region(window, map_bottom).collidepoint(
                     event.pos
                 )
@@ -342,6 +350,7 @@ def _run(
                 and pressed_at is not None
                 and not map_press
                 and not guide_press
+                and not history_press
                 and control_press is None
             ):
                 if dragged or pygame.Vector2(event.pos).distance_to(pressed_at) > 4:
@@ -370,10 +379,16 @@ def _run(
                             cam.distance, cam.pitch = 36.0, 0.56
                             selected, following = None, False
                             tracked_school = tracked_colony = focused_pool = None
+                    elif history_press:
+                        view = history_tab_at(history_bounds, event.pos)
+                        if view is not None and view == history_tab_at(
+                            history_bounds, pressed_at
+                        ):
+                            history_view = view
                     elif not guide_press:
                         pick = event.pos
                 pressed_at = control_press = None
-                map_press = guide_press = False
+                map_press = guide_press = history_press = False
         if not running:
             break
         if not paused:
@@ -465,8 +480,8 @@ def _run(
                 hud,
                 font,
                 life.history,
-                pollinators_and_fish=pollinator_history,
-                bottom=max(55, window[1] - toolbar_top + 16),
+                view=history_view,
+                bottom=history_bottom,
             )
         if map_visible:
             if overview is None:

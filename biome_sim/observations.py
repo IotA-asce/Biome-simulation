@@ -16,3 +16,9 @@ class Observation:
     open_flowers: int
     bees_outside: int
     fish: int
+    bees_total: int = 0
+    frogs: int = 0
+    tadpoles: int = 0
+    wet_pools: int = 0
+    birds: int = 0
+    occupied_nests: int = 0

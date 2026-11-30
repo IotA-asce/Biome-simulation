@@ -72,7 +72,7 @@ The 3D renderer uses shared depth for terrain, plants, and wildlife. The sky and
 
 ## Ecosystem
 
-Press `H` to chart living rabbits and foxes, ripe carrots, and rainfall over the last twelve simulated minutes. Press `Shift+H` to switch to open flowers, bees outside the hive, and fish. The sample interval is two simulated seconds.
+Press `H` to open the last twelve simulated minutes of population history. Click **Land**, **Meadow**, **Wetlands**, or **Coast**, or press `Shift+H` to cycle tabs. Each chart marks rainy periods and adds one sample every two simulated seconds.
 
 - **Coastal birds** nest on the shore above nearby schools, patrol, then dive when hungry. A successful dive takes one live fish. Birds bring their catch back to feed and build up the nest's food for chicks.
 - **Coastal fish** school in three dimensions around renewable algae beds. Nearby fish align, stay together, and keep some space between them. Depth limits keep them between the surface and seabed. Adults can spawn when the feeding ground has reserves.

@@ -2,6 +2,7 @@ from biome_sim.habitat import Ground, Habitat
 from biome_sim.life import STEP, LifeSimulation, Sex, Species
 from biome_sim.observations import HISTORY_SECONDS, SAMPLE_SECONDS
 from biome_sim.pollination import Bloom
+from biome_sim.replay import advance_to, build_world
 from biome_sim.terrain.terrain import Terrain, TerrainParams
 
 
@@ -57,3 +58,18 @@ def test_history_samples_flowering_active_workers_and_fish() -> None:
         for bee in sim.pollination.workers.values()
     )
     assert sample.bees_outside == active > 0
+
+
+def test_wetland_and_coast_counts_are_sampled_on_the_fixed_history_interval() -> None:
+    _, world = build_world(2026)
+    assert world.history[0].second == 0
+    advance_to(world, round(36 / STEP))
+    sample = world.history[-1]
+    assert sample.second == 36
+    assert sample.tadpoles == world.wetlands.tadpoles > 0
+    assert sample.frogs == world.wetlands.living > 0
+    assert sample.wet_pools == len(world.pools.active) > 0
+    assert sample.occupied_nests == len(world.coastal.colonies) > 0
+    assert sample.birds == sum(len(colony.birds) for colony in world.coastal.colonies)
+    assert sample.fish == sum(len(school.fish) for school in world.aquatic.schools)
+    assert len(world.history) == 19

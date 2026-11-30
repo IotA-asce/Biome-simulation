@@ -1,18 +1,18 @@
-"""Small population charts for the simulation's observer view."""
+"""Time series for the land, meadow, wetland, and coast."""
 
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
+from enum import StrEnum
+from typing import NamedTuple
 
 import pygame
 
 from biome_sim.life import RULES, CarrotStage, Species
-from biome_sim.observations import (
-    HISTORY_SECONDS,
-    SAMPLE_SECONDS,
-    Observation,
-)
+from biome_sim.observations import HISTORY_SECONDS, SAMPLE_SECONDS, Observation
 from biome_sim.render.life import (
+    BIRD_COLOR,
     CARROT_COLORS,
     FOX_COLOR,
+    POOL_COLOR,
     RABBIT_COLOR,
     WATER_COLOR,
 )
@@ -22,123 +22,140 @@ MUTED = (163, 189, 182)
 LINE = (46, 65, 65)
 
 
+class HistoryView(StrEnum):
+    LAND = "Land"
+    MEADOW = "Meadow"
+    WETLANDS = "Wetlands"
+    COAST = "Coast"
+
+    def next(self) -> "HistoryView":
+        pages = tuple(HistoryView)
+        return pages[(pages.index(self) + 1) % len(pages)]
+
+
+class Series(NamedTuple):
+    label: str
+    field: str
+    color: tuple[int, int, int]
+    lower_max: int = 10
+
+
+SERIES = {
+    HistoryView.LAND: (
+        Series("Ripe carrots", "ripe_carrots", CARROT_COLORS[CarrotStage.RIPE]),
+        Series(
+            "Rabbits", "rabbits", RABBIT_COLOR, RULES[Species.RABBIT].maximum_population
+        ),
+        Series("Foxes", "foxes", FOX_COLOR, RULES[Species.FOX].maximum_population),
+    ),
+    HistoryView.MEADOW: (
+        Series("Open flowers", "open_flowers", (229, 172, 233)),
+        Series("Bees outside", "bees_outside", (246, 199, 105)),
+        Series("Bees total", "bees_total", (231, 222, 139)),
+    ),
+    HistoryView.WETLANDS: (
+        Series("Frogs", "frogs", (188, 225, 139)),
+        Series("Tadpoles", "tadpoles", (198, 218, 113)),
+        Series("Wet pools", "wet_pools", POOL_COLOR, 4),
+    ),
+    HistoryView.COAST: (
+        Series("Coastal fish", "fish", WATER_COLOR),
+        Series("Coastal birds", "birds", BIRD_COLOR),
+        Series("Nests in use", "occupied_nests", (237, 198, 145), 2),
+    ),
+}
+
+
+def history_region(window: tuple[int, int], bottom: int = 55) -> pygame.Rect:
+    width, height = window
+    w = min(width - 24, 510)
+    h = min(244 if height >= 515 else 168, height - bottom - 12)
+    if width < 270 or height < 350 or h < 120:
+        return pygame.Rect(0, 0, 0, 0)
+    return pygame.Rect(12, height - h - bottom, w, h)
+
+
+def _tabs(rect: pygame.Rect) -> list[tuple[HistoryView, pygame.Rect]]:
+    w = (rect.width - 18) // len(HistoryView)
+    return [
+        (view, pygame.Rect(rect.x + 9 + i * w, rect.y + 7, w - 4, 21))
+        for i, view in enumerate(HistoryView)
+    ]
+
+
+def history_tab_at(rect: pygame.Rect, point: tuple[int, int]) -> HistoryView | None:
+    return next((view for view, tab in _tabs(rect) if tab.collidepoint(point)), None)
+
+
 def draw_history(
     screen: pygame.Surface,
     font: pygame.font.Font,
     history: Iterable[Observation],
     *,
-    pollinators_and_fish: bool = False,
+    view: HistoryView = HistoryView.LAND,
     bottom: int = 55,
 ) -> None:
     samples = list(history)
-    if not samples or screen.get_height() < 350 or screen.get_width() < 270:
+    region = history_region(screen.get_size(), bottom)
+    if not samples or not region.width:
         return
-    w = min(screen.get_width() - 24, 510)
-    h = min(
-        244 if screen.get_height() >= 515 else 168, screen.get_height() - bottom - 12
-    )
-    if h < 120:
-        return
-    chart = pygame.Surface((w, h), pygame.SRCALPHA)
+    w, h = region.size
+    chart = pygame.Surface(region.size, pygame.SRCALPHA)
     pygame.draw.rect(chart, (13, 21, 24, 243), chart.get_rect(), border_radius=7)
-    title = font.render(
-        "Pollinators and fish" if pollinators_and_fish else "Ecosystem history",
-        True,
-        INK,
-    )
-    hint = font.render(
-        "Shift+H switch  ·  H close" if w >= 350 else "H close", True, MUTED
-    )
-    chart.blit(title, (12, 10))
-    chart.blit(hint, (w - hint.get_width() - 12, 10))
+    for page, tab in _tabs(chart.get_rect()):
+        if page == view:
+            pygame.draw.rect(chart, (47, 81, 70), tab, border_radius=5)
+        title = font.render(page, True, INK if page == view else MUTED)
+        chart.blit(title, title.get_rect(center=tab.center))
+
     newest = samples[-1]
     first = max(samples[0].second, newest.second - HISTORY_SECONDS)
     last = max(first + SAMPLE_SECONDS, newest.second)
     row_height = (h - 57) // 3
-    plot_x, plot_right = min(125, w // 3), w - 39
-    rows: tuple[
-        tuple[str, Callable[[Observation], int], int, tuple[int, int, int]], ...
-    ] = (
-        (
-            "Ripe carrots",
-            lambda sample: sample.ripe_carrots,
-            max(10, max(s.ripe_carrots for s in samples)),
-            CARROT_COLORS[CarrotStage.RIPE],
-        ),
-        (
-            "Rabbits",
-            lambda sample: sample.rabbits,
-            RULES[Species.RABBIT].maximum_population,
-            RABBIT_COLOR,
-        ),
-        (
-            "Foxes",
-            lambda sample: sample.foxes,
-            RULES[Species.FOX].maximum_population,
-            FOX_COLOR,
-        ),
-    )
-    if pollinators_and_fish:
-        rows = (
-            (
-                "Open flowers",
-                lambda sample: sample.open_flowers,
-                max(10, max(s.open_flowers for s in samples)),
-                (229, 172, 233),
-            ),
-            (
-                "Bees outside",
-                lambda sample: sample.bees_outside,
-                max(10, max(s.bees_outside for s in samples)),
-                (246, 199, 105),
-            ),
-            (
-                "Coastal fish",
-                lambda sample: sample.fish,
-                max(10, max(s.fish for s in samples)),
-                WATER_COLOR,
-            ),
-        )
+    plot_x, plot_right = min(125, w // 3 + 13), w - 39
     x_positions = [
         round(plot_x + (plot_right - plot_x) * (sample.second - first) / (last - first))
         for sample in samples
     ]
-    for idx, (name, metric, maximum, color) in enumerate(rows):
+    rain_spans = [
+        (
+            x_positions[i],
+            max(
+                1,
+                (x_positions[i + 1] if i + 1 < len(samples) else plot_right)
+                - x_positions[i],
+            ),
+        )
+        for i, sample in enumerate(samples)
+        if sample.rain >= 0.2
+    ]
+    for idx, (name, field, color, lower_max) in enumerate(SERIES[view]):
+        values = [getattr(sample, field) for sample in samples]
+        maximum = max(lower_max, max(values))
         top = 35 + idx * row_height
-        bottom = top + row_height - 8
-        for i, sample in enumerate(samples):
-            if sample.rain < 0.2:
-                continue
-            left = x_positions[i]
-            right = (
-                x_positions[i + 1]
-                if i + 1 < len(samples)
-                else min(left + 1, plot_right)
-            )
-            pygame.draw.rect(
-                chart,
-                (30, 60, 72, 255),
-                (left, top, max(1, right - left), bottom - top),
-            )
-        for y in (top, bottom):
+        base = top + row_height - 8
+        for left, width in rain_spans:
+            pygame.draw.rect(chart, (30, 60, 72, 255), (left, top, width, base - top))
+        for y in (top, base):
             pygame.draw.line(chart, LINE, (plot_x, y), (plot_right, y))
         points = [
-            (x, bottom - (bottom - top) * metric(sample) / maximum)
-            for x, sample in zip(x_positions, samples)
+            (x, base - (base - top) * value / maximum)
+            for x, value in zip(x_positions, values)
         ]
         if len(points) > 1:
             pygame.draw.aalines(chart, color, False, points)
         pygame.draw.circle(chart, color, points[-1], 3)
         chart.blit(font.render(name, True, color), (11, top))
-        if row_height >= 45:
-            chart.blit(font.render(str(metric(newest)), True, INK), (11, top + 19))
-        else:
-            value = font.render(str(metric(newest)), True, INK)
-            chart.blit(
-                value, (plot_x - 8 - value.get_width(), bottom - value.get_height())
-            )
+        value = font.render(str(values[-1]), True, INK)
+        chart.blit(
+            value,
+            (11, top + 19)
+            if row_height >= 45
+            else (plot_x - 8 - value.get_width(), base - value.get_height() + 3),
+        )
         chart.blit(font.render(str(maximum), True, MUTED), (plot_right + 5, top - 3))
-        chart.blit(font.render("0", True, MUTED), (plot_right + 5, bottom - 10))
+        chart.blit(font.render("0", True, MUTED), (plot_right + 5, base - 10))
+
     legend = font.render("Rain", True, WATER_COLOR)
     chart.blit(legend, (11, h - 20))
     pygame.draw.line(chart, (54, 100, 116), (49, h - 13), (61, h - 13), 3)
@@ -146,7 +163,7 @@ def draw_history(
     end = font.render(_clock(newest.second), True, MUTED)
     if newest.second > first:
         chart.blit(end, (plot_right - end.get_width(), h - 20))
-    screen.blit(chart, (12, screen.get_height() - h - bottom))
+    screen.blit(chart, region)
 
 
 def _clock(seconds: int) -> str:
