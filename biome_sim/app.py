@@ -7,7 +7,7 @@ import pygame
 
 from biome_sim.birds import Colony
 from biome_sim.bookmarks import Bookmark, View, save
-from biome_sim.habitat import Habitat
+from biome_sim.habitat import Cell, Habitat
 from biome_sim.life import STEP, LifeSimulation
 from biome_sim.replay import advance_to, build_world
 from biome_sim.replay import random_seed as _random_seed
@@ -116,6 +116,7 @@ def _run(
     overview: Overview | None = None
     selected: int | None = None
     hive_cursor = pool_cursor = -1
+    focused_pool: Cell | None = None
     school_cursor = -1
     tracked_school: int | None = None
     colony_cursor = -1
@@ -164,7 +165,7 @@ def _run(
                     scene.load_world(terrain, vegetation, life)
                     selected, following, elapsed = None, False, 0.0
                     hive_cursor = school_cursor = colony_cursor = pool_cursor = -1
-                    tracked_school = tracked_colony = None
+                    tracked_school = tracked_colony = focused_pool = None
                     underwater = False
                     overview = None
                     pick = None
@@ -179,12 +180,12 @@ def _run(
                 elif key == pygame.K_PERIOD and paused:
                     life.step()
                 elif key == pygame.K_TAB and life.animals:
-                    tracked_colony = None
+                    tracked_colony = focused_pool = None
                     ids = list(life.animals)
                     index = ids.index(selected) + 1 if selected in life.animals else 0
                     selected = ids[index % len(ids)]
                 elif key == pygame.K_f:
-                    tracked_school = tracked_colony = None
+                    tracked_school = tracked_colony = focused_pool = None
                     underwater = False
                     if selected in life.animals:
                         following = not following
@@ -202,7 +203,7 @@ def _run(
                     else:
                         center()
                 elif key == pygame.K_b and life.pollination.hives:
-                    tracked_school = tracked_colony = None
+                    tracked_school = tracked_colony = focused_pool = None
                     underwater = False
                     hives = sorted(life.pollination.hives)
                     hive_cursor = (hive_cursor + 1) % len(hives)
@@ -215,7 +216,7 @@ def _run(
                     and life.aquatic is not None
                     and life.aquatic.schools
                 ):
-                    tracked_colony = None
+                    tracked_colony = focused_pool = None
                     schools = life.aquatic.schools
                     active = [
                         index for index, school in enumerate(schools) if school.fish
@@ -229,17 +230,17 @@ def _run(
                     colonies = life.coastal.colonies
                     colony_cursor = (colony_cursor + 1) % len(colonies)
                     tracked_colony = colonies[colony_cursor]
-                    tracked_school = selected = None
+                    tracked_school = selected = focused_pool = None
                     following = underwater = False
                     cam.target = _colony_target(tracked_colony)
                     cam.distance, cam.pitch = 11.8, 0.23
                 elif key == pygame.K_l and life.pools.basins:
                     sites = list(life.pools.basins)
                     pool_cursor = (pool_cursor + 1) % len(sites)
-                    cell = sites[pool_cursor]
+                    cell = focused_pool = sites[pool_cursor]
                     x, z = life.habitat.position(cell)
                     cam.target = x, life.pools.basins[cell].floor + 0.15, z
-                    cam.distance, cam.pitch = 10.3, 0.64
+                    cam.distance, cam.pitch = 8.5, 0.53
                     tracked_school = tracked_colony = selected = None
                     following = underwater = False
                 elif key == pygame.K_F5:
@@ -275,7 +276,7 @@ def _run(
                         history_visible = False
                 elif key == pygame.K_HOME:
                     following = False
-                    tracked_school = tracked_colony = None
+                    tracked_school = tracked_colony = focused_pool = None
                     underwater = False
                     center()
                 elif key == pygame.K_g:
@@ -322,7 +323,7 @@ def _run(
                             )
                             cam.distance, cam.pitch = 36.0, 0.56
                             selected, following = None, False
-                            tracked_school = tracked_colony = None
+                            tracked_school = tracked_colony = focused_pool = None
                     else:
                         pick = event.pos
                 pressed_at = None
@@ -342,7 +343,7 @@ def _run(
         forward = keys[pygame.K_w] - keys[pygame.K_s]
         if side or forward:
             following = False
-            tracked_school = tracked_colony = None
+            tracked_school = tracked_colony = focused_pool = None
             pace = min(95.0, max(11.0, cam.distance * 0.62))
             if keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT]:
                 pace *= 1.8
@@ -395,7 +396,7 @@ def _run(
         )
         if pick is not None:
             if picked is not None:
-                tracked_colony = None
+                tracked_colony = focused_pool = None
             selected = picked
             following = following and selected is not None
         hud.fill((0, 0, 0, 0))
@@ -410,6 +411,7 @@ def _run(
             following,
             clock.get_fps(),
             tracked_colony,
+            focused_pool,
         )
         if history_visible:
             draw_history(

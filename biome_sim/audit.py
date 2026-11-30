@@ -23,6 +23,7 @@ def populations(sim: LifeSimulation) -> dict[str, int]:
         "birds": sum(len(colony.birds) for colony in sim.coastal.colonies)
         if sim.coastal
         else 0,
+        "frogs": sim.wetlands.living,
         "fish": sum(len(school.fish) for school in sim.aquatic.schools)
         if sim.aquatic
         else 0,
@@ -78,6 +79,7 @@ def comparison_table(summary: dict[str, object]) -> str:
         "Bees",
         "Fish",
         "Birds",
+        "Frogs",
         "Hunts",
         "Scavenged",
     )
@@ -96,6 +98,7 @@ def comparison_table(summary: dict[str, object]) -> str:
                         final["bees"],
                         final["fish"],
                         final["birds"],
+                        final["frogs"],
                         detail["animals"]["rabbit"]["deaths"]["predation"],
                         detail["carrion"]["scavenged"],
                     ),

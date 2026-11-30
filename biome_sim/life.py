@@ -18,6 +18,7 @@ from biome_sim.pollination import Bloom, Pollination
 from biome_sim.rainwater import RainPools
 from biome_sim.scenario import Scenario
 from biome_sim.terrain.terrain import Terrain
+from biome_sim.wetlands import WetlandFrogs
 from biome_sim.weather import Condition, Weather, daylight
 
 STEP = 0.125  # Simulated seconds per tick.
@@ -264,6 +265,7 @@ class LifeSimulation:
         self.plants: dict[Cell, CarrotPatch] = {}
         self.carrion = CarrionCycle(habitat)
         self.pools = RainPools(habitat, terrain if populate else None)
+        self.wetlands = WetlandFrogs(habitat, self.pools, seed)
         self.aquatic = (
             AquaticLife(terrain, seed) if terrain is not None and populate else None
         )
@@ -494,6 +496,7 @@ class LifeSimulation:
                 self.stats.carrots_rotted += 1
 
         light = daylight(self.time)
+        self.wetlands.step(STEP, warmth, self.weather.rain, light)
         self.pollination.step(STEP, warmth, moisture_offset, self.weather.rain, light)
         if self.aquatic is not None:
             self.aquatic.step(STEP, self.time, light, warmth)

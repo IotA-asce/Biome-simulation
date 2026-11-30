@@ -8,6 +8,7 @@ from math import atan2, cos, hypot, pi, sin, sqrt
 
 from biome_sim.core.prng import Mulberry32
 from biome_sim.life import RULES, Action, Animal, CarrotStage, LifeSimulation, Species
+from biome_sim.render.frogs import draw_frogs
 from biome_sim.render.meadow import draw_meadow_models
 from biome_sim.render.mesh import Instance, Vec3
 from biome_sim.render.ocean import draw_fish_models
@@ -406,6 +407,7 @@ def life_geometry(
         pose = motion(sim, animal, terrain, elapsed)
         animal_parts(parts, animal, pose, terrain, sim.time + elapsed)
     draw_meadow_models(parts, sim.pollination, terrain, sim.time + elapsed, elapsed)
+    draw_frogs(parts, sim.wetlands, terrain, sim.time + elapsed, elapsed)
     if underwater and sim.aquatic is not None:
         draw_fish_models(parts, sim.aquatic, sim.time + elapsed, elapsed)
     if sim.coastal is not None:

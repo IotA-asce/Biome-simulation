@@ -24,6 +24,10 @@ class Basin:
     neighbors: tuple[tuple[Cell, float], ...]
     fill: float = 0.40
 
+    @property
+    def water_surface(self) -> float:
+        return self.floor + 0.006 + self.spill_depth * self.fill
+
 
 class RainPools:
     def __init__(self, habitat: Habitat, terrain: Terrain | None):

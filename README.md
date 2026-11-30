@@ -36,7 +36,7 @@ Omit `--seed` to generate a new world at launch. A seed reproduces the terrain, 
 | `U` | Toggle the translucent underwater view |
 | `J` | Dive to and follow the next coastal fish school |
 | `K` | Visit the next coastal bird colony and follow one of its birds |
-| `L` | Visit the next rain-fed pool |
+| `L` | Visit the next rain-fed pool and inspect its wetland life |
 | `P` | Cycle render scale |
 | `Esc` | Quit |
 
@@ -67,7 +67,7 @@ Use `--scenario` to change one starting condition while keeping the rest of the 
 
 The 3D renderer uses shared depth for terrain, plants, and wildlife. The sky and water move with simulated time, and the sun casts shadows across the island. Clouds move with the weather, conifer boughs and grass sway in gusts, and rain darkens the ground. Sand, upland rock, wet soil, and the seabed have distinct surface colors. Growing carrots put out fronds, and ripe and rotten crowns are visible above the soil. The night sky has stars and a moon. The 3D image uses anti-aliasing while HUD text stays sharp. Wind and rain have a soundscape, active hives buzz nearby, and animal footfalls are audible when following at 1× or 4× speed. Use `Tab` and `F` to watch a rabbit push off and land on uneven ground, or follow a fox as its legs bend around planted paws. `P` adjusts the 3D scene resolution while keeping the inspector sharp.
 
-![3D landscape with pine boughs, a rain pool, and carrot crowns above the soil](docs/assets/wetland.jpg)
+![In-engine rain pool with frogs at the shore, tadpoles, and rooted carrots](docs/assets/wetland.jpg)
 
 ## Ecosystem
 
@@ -77,6 +77,7 @@ Press `H` to chart living rabbits and foxes, ripe carrots, and rainfall over the
 - **Coastal fish** school in three dimensions around renewable algae beds. Nearby fish align, stay together, and keep some space between them. Depth limits keep them between the surface and seabed. Adults can spawn when the feeding ground has reserves.
 - **Wildflowers and bees** support each other. In warm, bright weather, workers carry pollen between flowers and bring nectar home. Pollinated blooms can seed nearby soil, and stocked hives can hatch workers. Bees return to shelter in rain or darkness.
 - **Rain-fed pools** fill in natural lowland basins. The water seeps into nearby carrot patches. Foxes route to the nearest available freshwater source as the pools fill, get used, or dry out. Rivers and springs supply water throughout.
+- **Wetland frogs** eat insects near rain pools. Eggs and tadpoles need water until metamorphosis. Adults shelter when a pool dries and can follow a land route to another site during rain. Listen for croaks near active pools in rain or low light.
 - **Weather** alternates between clear periods, rain, and dry spells. Soil stays wetter for a time after rain ends. Wet and dry periods change which carrot patches can grow, and dry spells make foxes thirstier.
 - **Carrots** grow in fertile patches where elevation, slope, and soil moisture are suitable. Seasonal warmth and moisture control germination and growth. Green shoots mature into orange carrots, which stay edible for 34 simulated seconds before turning brown and rotting. Harvested and rotted patches can grow again from their seed banks.
 - **Rabbits** hop across connected land, seek ripe carrots when hungry, and flee nearby foxes. Boldness affects when they flee, while speed, endurance, and metabolism shape how they move and how often they need food.

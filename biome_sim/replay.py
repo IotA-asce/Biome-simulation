@@ -101,6 +101,17 @@ def report(sim: LifeSimulation, seed: int) -> dict[str, object]:
             "drinks": sim.pools.drinks,
             "fill": [round(basin.fill, 4) for basin in sim.pools.basins.values()],
         },
+        "wetlands": {
+            "frogs": sim.wetlands.living,
+            "tadpoles": sim.wetlands.tadpoles,
+            "clutches": sim.wetlands.spawns,
+            "hatched": sim.wetlands.hatched,
+            "metamorphosed": sim.wetlands.metamorphosed,
+            "migrations": sim.wetlands.arrivals,
+            "brood_lost_to_drought": sim.wetlands.dried,
+            "insect_meals": sim.wetlands.meals,
+            "deaths": sim.wetlands.deaths,
+        },
         "weather": {
             "condition": sim.weather.condition,
             "soil_moisture_delta": sim.weather.moisture_delta,

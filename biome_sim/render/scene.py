@@ -290,7 +290,7 @@ class Scene:
             if basin.fill < 0.04:
                 continue
             x, z = sim.habitat.position(cell)
-            y = basin.floor + 0.006 + basin.spill_depth * basin.fill
+            y = basin.water_surface
             water.append(
                 Instance((x, y, z), (BASIN_RADIUS, 1, BASIN_RADIUS), (0.10, 0.30, 0.27))
             )

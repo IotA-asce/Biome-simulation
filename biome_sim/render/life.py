@@ -7,6 +7,7 @@ from collections import Counter
 import pygame
 
 from biome_sim.birds import Colony
+from biome_sim.habitat import Cell
 from biome_sim.life import CarrotStage, Death, LifeSimulation, Sex, Species
 from biome_sim.pollination import Bloom
 from biome_sim.scenario import Scenario
@@ -60,6 +61,7 @@ def draw_life_hud(
     following: bool,
     fps: float,
     tracked_colony: Colony | None = None,
+    focused_pool: Cell | None = None,
 ) -> None:
     ink = (224, 235, 230)
     muted = (177, 197, 193)
@@ -113,6 +115,13 @@ def draw_life_hud(
             (
                 f"Rain pools {len(sim.pools.active)} / {len(sim.pools.basins)} drinkable  ·  {sim.pools.drinks} drinks",
                 POOL_COLOR,
+            )
+        )
+    if sim.wetlands.sites:
+        rows.append(
+            (
+                f"Wetlands  {sim.wetlands.living} frogs  ·  {sim.wetlands.tadpoles} tadpoles",
+                (188, 225, 139),
             )
         )
     if sim.aquatic is not None:
@@ -206,6 +215,24 @@ def draw_life_hud(
                     ),
                 ]
             )
+        _panel(screen, font, rows, right=True)
+
+    elif focused_pool is not None:
+        basin = sim.pools.basins[focused_pool]
+        site = sim.wetlands.sites[focused_pool]
+        stage = (
+            "Drinkable"
+            if focused_pool in sim.pools.active
+            else "Shallow"
+            if basin.fill > 0.04
+            else "Dry"
+        )
+        rows = [
+            (f"Rain pool  ·  {stage}  ·  {basin.fill:.0%} full", POOL_COLOR),
+            (f"Frogs {len(site.frogs)}  ·  Insect stock {int(site.insects)}", ink),
+        ]
+        if site.brood is not None:
+            rows.append((f"Brood  ·  {site.brood.size} {site.brood.stage}", muted))
         _panel(screen, font, rows, right=True)
 
     controls = (

@@ -28,7 +28,7 @@ Implementation stack: Python, pygame-ce and OpenGL (ModernGL).
 
 ## First ecosystem iteration
 
-Carrots, rabbits, and foxes now share a seeded habitat. The model covers plant growth and rot, individual traits and lifespans, hunting, freshwater, and reproduction. The HUD exposes populations and individual needs, and the camera can follow an animal while the user adjusts simulation speed. Burrows offer temporary refuge and expectant foxes can seek dens. Seeded weather affects plant growth and fox thirst. Rain-fed pools provide temporary drinking water and keep nearby soil moist. A separate flower and bee lifecycle adds time-sensitive foraging and pollination. Coastal fish school, feed on algae, and spawn below the surface. Coastal birds connect the islands to the sea by diving for fish and bringing them back to shoreline nests.
+Carrots, rabbits, and foxes now share a seeded habitat. The model covers plant growth and rot, individual traits and lifespans, hunting, freshwater, and reproduction. The HUD exposes populations and individual needs, and the camera can follow an animal while the user adjusts simulation speed. Burrows offer temporary refuge and expectant foxes can seek dens. Seeded weather affects plant growth and fox thirst. Rain-fed pools provide temporary drinking water and keep nearby soil moist. The pools support a frog lifecycle that depends on persistent water. A separate flower and bee lifecycle adds time-sensitive foraging and pollination. Coastal fish school, feed on algae, and spawn below the surface. Coastal birds connect the islands to the sea by diving for fish and bringing them back to shoreline nests.
 
 ## Definition of “Done” (v1)
 
