@@ -441,10 +441,11 @@ def _run(
             continue
         if hud is None or hud.get_size() != window:
             hud = pygame.Surface(window, pygame.SRCALPHA)
+        camera_frame = cam.frame(window, terrain.surface_height)
         picked = scene.render(
             terrain,
             life,
-            cam.frame(window),
+            camera_frame,
             elapsed,
             window,
             scales[scale_index],
@@ -522,7 +523,7 @@ def _run(
             hud.blit(label, (box.x + 9, box.y + 5))
         audio.update(
             life,
-            cam.position(),
+            camera_frame.cam_pos,
             selected,
             following=following,
             paused=paused,
