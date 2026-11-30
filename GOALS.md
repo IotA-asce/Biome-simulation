@@ -26,6 +26,10 @@ Implementation stack: Python + pygame (software 3D projection for early iteratio
 7. Persistence: save/load seed + sim state + replay hooks
 8. Tooling: debug overlays, time controls, population graphs
 
+## First ecosystem iteration
+
+Carrots, rabbits, and foxes now share a seeded habitat. The model covers plant growth and rot, individual traits and lifespans, hunting, freshwater, and reproduction. The HUD exposes populations and individual needs, and the camera can follow an animal while the user adjusts simulation speed.
+
 ## Definition of “Done” (v1)
 
 - Given a seed, the same terrain/vegetation layout is reproduced

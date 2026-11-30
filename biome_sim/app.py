@@ -1,15 +1,22 @@
 from __future__ import annotations
 
 import time
-
 from math import sqrt
 
 import pygame
 
 from biome_sim.core.prng import Mulberry32
+from biome_sim.habitat import Habitat
+from biome_sim.life import STEP, LifeSimulation
 from biome_sim.render.camera import OrbitCamera
+from biome_sim.render.life import (
+    animal_position,
+    draw_cell_life,
+    draw_life_hud,
+    project_life,
+)
 from biome_sim.terrain.terrain import Terrain, TerrainParams
-from biome_sim.vegetation.vegetation import VegKind, VegetationField
+from biome_sim.vegetation.vegetation import VegetationField, VegKind
 
 
 def _random_seed() -> int:
@@ -19,21 +26,41 @@ def _random_seed() -> int:
     return Mulberry32(t).random_u32()
 
 
-def run() -> None:
+def run(initial_seed: int | None = None) -> None:
     pygame.init()
-    pygame.display.set_caption("Biome Simulation (Python + pygame)")
+    pygame.display.set_caption("Biome Simulation")
 
     screen = pygame.display.set_mode((1200, 800), pygame.RESIZABLE)
     clock = pygame.time.Clock()
     font = pygame.font.SysFont(None, 18)
 
-    seed = _random_seed()
+    seed = _random_seed() if initial_seed is None else initial_seed & 0xFFFFFFFF
     terrain = Terrain(TerrainParams(seed=seed))
     vegetation = VegetationField(terrain)
+    life = LifeSimulation(Habitat.from_terrain(terrain), seed)
 
     cam = OrbitCamera(
         target=(0.0, 0.0, 0.0), yaw=0.9, pitch=0.55, distance=165.0, fov_deg=62.0
     )
+
+    def center_on_habitat() -> None:
+        if life.focus is not None:
+            x, z = life.habitat.position(life.focus)
+            cam.target = (x, terrain.sample_height(x, z), z)
+            cam.distance = 110.0
+        else:
+            cam.target = (0.0, 0.0, 0.0)
+            cam.distance = 165.0
+
+    center_on_habitat()
+    paused = False
+    speed = 1
+    time_speeds = {pygame.K_1: 1, pygame.K_2: 4, pygame.K_3: 12}
+    elapsed = 0.0
+    selected: int | None = None
+    following = False
+    animal_hits: list[tuple[pygame.Rect, int]] = []
+    pick_scale = (1.0, 1.0)
 
     show_wireframe = False
     show_underwater = False
@@ -43,6 +70,7 @@ def run() -> None:
     water_layer: pygame.Surface | None = None
     dragging = False
     last_mouse = (0, 0)
+    pressed_at = (0, 0)
 
     # Helpers (defined once; used in the render loop).
     def clamp01(v: float) -> float:
@@ -130,7 +158,7 @@ def run() -> None:
     light_dir = normalize((-0.35, 1.0, -0.25))
 
     def regenerate() -> None:
-        nonlocal seed
+        nonlocal seed, life, elapsed, selected, following
         nonlocal \
             g, \
             verts, \
@@ -146,6 +174,13 @@ def run() -> None:
         seed = _random_seed()
         terrain.regenerate(seed)
         vegetation.regenerate(terrain)
+        life = LifeSimulation(Habitat.from_terrain(terrain), seed)
+        elapsed = 0.0
+        selected = None
+        following = False
+        animal_hits.clear()
+        center_on_habitat()
+        clock.tick()
 
         g = terrain.params.grid
         verts = terrain.vertices_flat
@@ -163,6 +198,7 @@ def run() -> None:
 
     running = True
     while running:
+        frame_seconds = min(0.25, clock.tick(60) / 1000.0)
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
@@ -173,6 +209,25 @@ def run() -> None:
                     running = False
                 elif event.key == pygame.K_r:
                     regenerate()
+                    frame_seconds = 0.0
+                elif event.key == pygame.K_SPACE:
+                    paused = not paused
+                    frame_seconds = 0.0
+                elif event.key in time_speeds:
+                    speed = time_speeds[event.key]
+                elif event.key == pygame.K_PERIOD and paused:
+                    life.step()
+                elif event.key == pygame.K_TAB and life.animals:
+                    ids = list(life.animals)
+                    index = ids.index(selected) + 1 if selected in life.animals else 0
+                    selected = ids[index % len(ids)]
+                elif event.key == pygame.K_f:
+                    if selected in life.animals:
+                        following = not following
+                        if following:
+                            cam.distance = min(cam.distance, 54.0)
+                    else:
+                        center_on_habitat()
                 elif event.key == pygame.K_g:
                     show_wireframe = not show_wireframe
                 elif event.key == pygame.K_u:
@@ -192,13 +247,21 @@ def run() -> None:
             elif event.type == pygame.MOUSEBUTTONDOWN:
                 if event.button == 1:
                     dragging = True
-                    last_mouse = event.pos
+                    pressed_at = last_mouse = event.pos
                 elif event.button == 4:
                     cam.distance = max(30.0, cam.distance * 0.92)
                 elif event.button == 5:
                     cam.distance = min(520.0, cam.distance * 1.08)
             elif event.type == pygame.MOUSEBUTTONUP:
                 if event.button == 1:
+                    if dragging and pygame.Vector2(event.pos).distance_to(pressed_at) < 4:
+                        point = (event.pos[0] * pick_scale[0], event.pos[1] * pick_scale[1])
+                        selected = next(
+                            (animal_id for rect, animal_id in reversed(animal_hits)
+                             if rect.collidepoint(point)),
+                            None,
+                        )
+                        following = following and selected is not None
                     dragging = False
             elif event.type == pygame.MOUSEMOTION and dragging:
                 mx, my = event.pos
@@ -210,6 +273,20 @@ def run() -> None:
                 cam.yaw += dx * 0.007
                 cam.pitch -= dy * 0.007
                 cam.pitch = max(-1.35, min(1.35, cam.pitch))
+
+        if not running:
+            break
+        if not paused:
+            elapsed += frame_seconds * speed
+            while elapsed >= STEP:
+                life.step()
+                elapsed -= STEP
+        animal = life.animals.get(selected)
+        if animal is None:
+            selected, following = None, False
+        elif following:
+            x, _, z = animal_position(life, animal, terrain, elapsed)
+            cam.target = (x, terrain.sample_height(x, z) + 1.3, z)
 
         keys = pygame.key.get_pressed()
         if keys[pygame.K_LEFT]:
@@ -252,6 +329,10 @@ def run() -> None:
         def apply_fog(col: tuple[int, int, int], z: float) -> tuple[int, int, int]:
             t = clamp01((z - fog_start) / (fog_end - fog_start))
             return lerp_col(col, fog_col, t)
+
+        life_cells = project_life(life, terrain, frame, elapsed)
+        animal_hits.clear()
+        pick_scale = (draw_surf.get_width() / w, draw_surf.get_height() / h)
 
         # Project all vertices once.
         for i in range(g * g):
@@ -605,6 +686,10 @@ def run() -> None:
                             elif inst.kind == VegKind.BUSH:
                                 draw_bush(vidx, inst.pos, inst.scale, inst.tint)
 
+                markers = life_cells.get(cell)
+                if markers:
+                    draw_cell_life(draw_surf, markers, selected, apply_fog, animal_hits)
+
         # Rivers: draw on top of terrain.
         river_col = (40, 140, 170)
         for i0, i1, flow in terrain.river_edges:
@@ -654,23 +739,7 @@ def run() -> None:
             # Scale the low-res render up to the window.
             pygame.transform.scale(draw_surf, (w, h), screen)
 
-        # HUD
-        fps = clock.get_fps()
-        hud_lines = [
-            f"seed: {seed}",
-            f"grid: {terrain.params.grid} x {terrain.params.grid}",
-            f"render: {'wireframe overlay' if show_wireframe else 'solid'} | scale: {render_scale:0.2f}",
-            f"water view: {'underwater' if show_underwater else 'surface'}",
-            "controls: drag LMB, wheel zoom, R regenerate, V vegetation, G wireframe, U underwater, P perf scale",
-            f"fps: {fps:0.1f}",
-        ]
-        y = 10
-        for line in hud_lines:
-            surf = font.render(line, True, (230, 245, 238))
-            screen.blit(surf, (10, y))
-            y += 18
-
+        draw_life_hud(screen, font, life, seed, speed, paused, selected, following, clock.get_fps())
         pygame.display.flip()
-        clock.tick(60)
 
     pygame.quit()

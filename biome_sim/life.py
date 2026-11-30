@@ -1,0 +1,627 @@
+"""Seeded plant and animal dynamics, independent of frame rate and rendering."""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict, deque
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from enum import StrEnum
+from math import sin, tau
+
+from biome_sim.core.prng import Mulberry32
+from biome_sim.habitat import Cell, Habitat
+
+STEP = 0.125  # Simulated seconds per tick.
+SEASON_LENGTH = 180.0
+
+
+class CarrotStage(StrEnum):
+    SEED = "seed"
+    GROWING = "growing"
+    RIPE = "ripe"
+    ROTTEN = "rotten"
+
+
+@dataclass(slots=True)
+class CarrotPatch:
+    stage: CarrotStage = CarrotStage.SEED
+    progress: float = 0.0
+    dormancy: float = 0.0
+
+    def advance(self, moisture: float, warmth: float) -> bool:
+        """Advance the patch and report once when a ripe carrot rots."""
+        if self.stage == CarrotStage.SEED:
+            self.dormancy = max(0.0, self.dormancy - STEP)
+            if not self.dormancy and 0.39 <= moisture <= 0.86 and warmth >= 0.28:
+                self.stage = CarrotStage.GROWING
+        elif self.stage == CarrotStage.GROWING:
+            if 0.33 <= moisture <= 0.90 and warmth >= 0.18:
+                self.progress += STEP * (0.50 + warmth + min(moisture, 0.68))
+                if self.progress >= 25.0:
+                    self.stage = CarrotStage.RIPE
+                    self.progress = 0.0
+        else:
+            self.progress += STEP
+            if self.stage == CarrotStage.RIPE and self.progress >= 34.0:
+                self.stage = CarrotStage.ROTTEN
+                self.progress = 0.0
+                return True
+            if self.stage == CarrotStage.ROTTEN and self.progress >= 9.0:
+                self.stage = CarrotStage.SEED
+                self.progress = 0.0
+                self.dormancy = 5.0
+        return False
+
+    def harvest(self, dormancy: float) -> bool:
+        if self.stage != CarrotStage.RIPE:
+            return False
+        self.stage = CarrotStage.SEED
+        self.progress = 0.0
+        self.dormancy = dormancy
+        return True
+
+
+class Species(StrEnum):
+    RABBIT = "rabbit"
+    FOX = "fox"
+
+
+class Sex(StrEnum):
+    MALE = "male"
+    FEMALE = "female"
+
+
+class Action(StrEnum):
+    ROAM = "roaming"
+    FORAGE = "seeking carrots"
+    HUNT = "hunting rabbits"
+    FLEE = "fleeing fox"
+    DRINK = "seeking water"
+    MATE = "seeking mate"
+    REST = "resting"
+    EAT = "eating"
+    WATER = "drinking"
+    COURT = "mating"
+
+
+class Death(StrEnum):
+    AGE = "old age"
+    HUNGER = "starvation"
+    THIRST = "dehydration"
+    PREDATION = "predation"
+
+
+@dataclass(frozen=True, slots=True)
+class SpeciesRules:
+    speed: float
+    hunger_per_second: float
+    thirst_per_second: float
+    adult_age: float
+    lifespan: tuple[float, float]
+    gestation: float
+    breeding_interval: float
+    maximum_population: int
+
+
+RULES = {
+    Species.RABBIT: SpeciesRules(
+        5.4, 0.0075, 0.0, 22.0, (155.0, 335.0), 12.0, 35.0, 140
+    ),
+    Species.FOX: SpeciesRules(
+        6.8, 0.0070, 0.0060, 34.0, (220.0, 440.0), 20.0, 55.0, 22
+    ),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class Traits:
+    boldness: float
+    sociability: float
+    speed: float
+    stamina: float
+    metabolism: float
+
+
+@dataclass(slots=True)
+class Animal:
+    id: int
+    species: Species
+    sex: Sex
+    cell: Cell
+    traits: Traits
+    age: float
+    lifespan: float
+    hunger: float
+    thirst: float
+    weight: float
+    stamina: float = 1.0
+    urge: float = 0.0
+    cooldown: float = 0.0
+    action: Action = Action.ROAM
+    previous_cell: Cell | None = None
+    next_cell: Cell | None = None
+    progress: float = 0.0
+    busy: float = 0.0
+    gestation: float = 0.0
+    mate_traits: Traits | None = None
+
+    @property
+    def adult(self) -> bool:
+        return self.age >= RULES[self.species].adult_age
+
+    @property
+    def overweight(self) -> bool:
+        return self.species == Species.FOX and self.weight >= 1.2
+
+    @property
+    def receptive(self) -> bool:
+        # The distributions overlap. A sociable female can seek earlier than a reserved male.
+        threshold = (
+            0.76 if self.sex == Sex.FEMALE else 0.65
+        ) - self.traits.sociability * 0.24
+        return (
+            self.adult
+            and self.cooldown <= 0
+            and self.mate_traits is None
+            and self.urge >= threshold
+            and self.hunger < 0.65
+            and self.thirst < 0.65
+            and self.stamina > 0.34
+        )
+
+    @property
+    def travel_speed(self) -> float:
+        weight_penalty = (
+            1.0 + 1.65 * max(0.0, self.weight - 1.08)
+            if self.species == Species.FOX
+            else 1.0
+        )
+        pace = 1.0 if self.action in (Action.FLEE, Action.HUNT) else 0.78
+        growth = 1.0 if self.adult else 0.70
+        return (
+            RULES[self.species].speed
+            * self.traits.speed
+            * (0.63 + 0.37 * self.stamina)
+            * pace
+            * growth
+            / weight_penalty
+        )
+
+
+@dataclass(slots=True)
+class LifeStats:
+    births: Counter[Species] = field(default_factory=Counter)
+    deaths: Counter[tuple[Species, Death]] = field(default_factory=Counter)
+    carrots_eaten: int = 0
+    carrots_rotted: int = 0
+    drinks: int = 0
+
+
+class LifeSimulation:
+    def __init__(self, habitat: Habitat, seed: int, *, populate: bool = True):
+        self.habitat = habitat
+        self.rng = Mulberry32(seed ^ 0x4C494645)
+        self.ticks = 0
+        self.animals: dict[int, Animal] = {}
+        self.plants: dict[Cell, CarrotPatch] = {}
+        self.stats = LifeStats()
+        self.focus: Cell | None = None
+        self._next_id = 1
+        self._water_routes = self._freshwater_routes()
+        if populate:
+            self._populate()
+
+    @property
+    def time(self) -> float:
+        return self.ticks * STEP
+
+    def _range(self, low: float, high: float) -> float:
+        return low + (high - low) * self.rng.random()
+
+    def _choice[T](self, choices: list[T] | tuple[T, ...]) -> T:
+        return choices[int(self.rng.random() * len(choices))]
+
+    def _freshwater_routes(self) -> dict[Cell, Cell]:
+        # Multi-source search: each reachable cell points one safe step toward fresh water.
+        queue = deque(sorted(self.habitat.freshwater))
+        routes = {cell: cell for cell in queue}
+        while queue:
+            cell = queue.popleft()
+            for neighbor in self.habitat.land[cell].neighbors:
+                if neighbor not in routes:
+                    routes[neighbor] = cell
+                    queue.append(neighbor)
+        return routes
+
+    def _populate(self) -> None:
+        for cell, ground in self.habitat.land.items():
+            if not ground.fertile or self.rng.random() >= 0.36:
+                continue
+            roll = self.rng.random()
+            if roll < 0.39 and ground.moisture >= 0.39:
+                patch = CarrotPatch(CarrotStage.RIPE, self._range(0.0, 20.0))
+            elif roll < 0.76 and ground.moisture >= 0.39:
+                patch = CarrotPatch(CarrotStage.GROWING, self._range(0.0, 24.0))
+            else:
+                patch = CarrotPatch(dormancy=self._range(0.0, 12.0))
+            self.plants[cell] = patch
+        if not self.plants:
+            return
+        center_x = sum(cell[0] for cell in self.plants) / len(self.plants)
+        center_z = sum(cell[1] for cell in self.plants) / len(self.plants)
+        self.focus = min(
+            self.plants,
+            key=lambda cell: (cell[0] - center_x) ** 2 + (cell[1] - center_z) ** 2,
+        )
+        forage = list(self.plants)
+        founders = min(36, max(2, len(forage) // 11))
+        # Center most of the first rabbits near the camera and give the rest room to spread.
+        near_center = sorted(
+            forage,
+            key=lambda cell: (cell[0] - center_x) ** 2 + (cell[1] - center_z) ** 2,
+        )
+        nearby = near_center[: max(12, len(near_center) // 3)]
+        for i in range(founders):
+            self._add_animal(
+                Species.RABBIT,
+                list(Sex)[i % 2],
+                self._choice(nearby if i % 2 == 0 else forage),
+                adult=True,
+            )
+        river = sorted(self.habitat.freshwater)
+        if not river or founders < 4:
+            return
+        for i in range(min(3, max(1, founders // 12))):
+            territory = self._choice(nearby if i == 0 else river)
+            self._add_animal(Species.FOX, Sex.MALE, territory, adult=True)
+            adjacent = self.habitat.land[territory].neighbors
+            self._add_animal(
+                Species.FOX,
+                Sex.FEMALE,
+                self._choice(adjacent) if adjacent else territory,
+                adult=True,
+            )
+
+    def _add_animal(
+        self,
+        species: Species,
+        sex: Sex,
+        cell: Cell,
+        *,
+        adult: bool = False,
+        parents: tuple[Traits, Traits] | None = None,
+    ) -> Animal:
+        def inherit(name: str, low: float, high: float) -> float:
+            sample = self._range(low, high)
+            if parents is None:
+                return sample
+            parental_mean = (
+                getattr(parents[0], name) + getattr(parents[1], name)
+            ) * 0.5
+            return 0.66 * parental_mean + 0.34 * sample
+
+        male = sex == Sex.MALE
+        traits = Traits(
+            boldness=inherit(
+                "boldness", 0.22 if male else 0.08, 0.98 if male else 0.86
+            ),
+            sociability=inherit(
+                "sociability", 0.12 if male else 0.24, 0.88 if male else 0.98
+            ),
+            speed=inherit("speed", 0.85, 1.17),
+            stamina=inherit("stamina", 0.72, 1.28),
+            metabolism=inherit("metabolism", 0.83, 1.17),
+        )
+        rules = RULES[species]
+        animal = Animal(
+            id=self._next_id,
+            species=species,
+            sex=sex,
+            cell=cell,
+            traits=traits,
+            age=self._range(rules.adult_age, rules.adult_age + 25) if adult else 0.0,
+            lifespan=self._range(*rules.lifespan),
+            hunger=self._range(0.22, 0.51) if adult else 0.16,
+            thirst=self._range(0.14, 0.40) if adult and species == Species.FOX else 0.0,
+            weight=self._range(0.92, 1.16) if adult and species == Species.FOX else 1.0,
+            urge=self._range(0.28, 0.69) if adult else 0.0,
+        )
+        self._next_id += 1
+        self.animals[animal.id] = animal
+        return animal
+
+    def step(self) -> None:
+        self.ticks += 1
+        phase = tau * self.time / SEASON_LENGTH
+        warmth = 0.57 + 0.32 * sin(phase)
+        moisture_offset = 0.10 * sin(phase + 1.7)
+        for cell, plant in self.plants.items():
+            if plant.advance(
+                self.habitat.land[cell].moisture + moisture_offset, warmth
+            ):
+                self.stats.carrots_rotted += 1
+
+        population: Counter[Species] = Counter()
+        occupants: dict[Cell, list[Animal]] = defaultdict(list)
+        due: list[Animal] = []
+        for animal in tuple(self.animals.values()):
+            death = self._advance_animal(animal)
+            if death is not None:
+                self._kill(animal, death)
+                continue
+            population[animal.species] += 1
+            occupants[animal.cell].append(animal)
+            if animal.mate_traits is not None and animal.gestation <= 0:
+                due.append(animal)
+
+        for animal in tuple(self.animals.values()):
+            if (
+                animal.id in self.animals
+                and animal.next_cell is None
+                and animal.busy <= 0
+            ):
+                prey = self._decide(animal, occupants, population)
+                if prey is not None:
+                    occupants[prey.cell].remove(prey)
+                    population[Species.RABBIT] -= 1
+                    self._kill(prey, Death.PREDATION)
+
+        for mother in due:
+            if mother.id in self.animals:
+                population[mother.species] += self._birth(
+                    mother, population[mother.species]
+                )
+
+    def _kill(self, animal: Animal, cause: Death) -> None:
+        del self.animals[animal.id]
+        self.stats.deaths[animal.species, cause] += 1
+
+    def _advance_animal(self, animal: Animal) -> Death | None:
+        rules = RULES[animal.species]
+        moving = animal.next_cell is not None
+        sprint = moving and animal.action in (Action.HUNT, Action.FLEE)
+        exertion = 1.09 if sprint else 1.0
+        animal.age += STEP
+        animal.hunger += (
+            STEP * rules.hunger_per_second * animal.traits.metabolism * exertion
+        )
+        animal.thirst += STEP * rules.thirst_per_second * exertion
+        if animal.age >= animal.lifespan:
+            return Death.AGE
+        if animal.hunger >= 1.0:
+            return Death.HUNGER
+        if animal.thirst >= 1.0:
+            return Death.THIRST
+        if animal.species == Species.FOX:
+            loss = (
+                0.00115 + 0.0008 * animal.hunger + 0.00018 * moving
+            ) * animal.traits.metabolism
+            animal.weight = max(0.72, animal.weight - STEP * loss)
+        if animal.adult and animal.hunger < 0.69 and animal.thirst < 0.68:
+            animal.urge = min(
+                1.0, animal.urge + STEP * (0.010 + 0.006 * animal.traits.sociability)
+            )
+        animal.cooldown = max(0.0, animal.cooldown - STEP)
+        animal.busy = max(0.0, animal.busy - STEP)
+        if animal.mate_traits is not None:
+            animal.gestation -= STEP
+
+        if animal.next_cell is not None:
+            drain = 0.076 if sprint else 0.016
+            animal.stamina = max(
+                0.0, animal.stamina - STEP * drain / animal.traits.stamina
+            )
+            animal.progress += STEP * animal.travel_speed / self.habitat.step
+            if animal.progress >= 1.0:
+                animal.previous_cell = animal.cell
+                animal.cell = animal.next_cell
+                animal.next_cell = None
+                animal.progress = 0.0
+        else:
+            animal.stamina = min(
+                1.0, animal.stamina + STEP * 0.15 * animal.traits.stamina
+            )
+        return None
+
+    def _route(
+        self, start: Cell, radius: int, matches: Callable[[Cell], bool]
+    ) -> Cell | None:
+        if matches(start):
+            return start
+        seen = {start}
+        queue = deque([(start, start, 0)])
+        while queue:
+            cell, first, distance = queue.popleft()
+            if distance >= radius:
+                continue
+            for neighbor in self.habitat.land[cell].neighbors:
+                if neighbor in seen:
+                    continue
+                direction = neighbor if distance == 0 else first
+                if matches(neighbor):
+                    return direction
+                seen.add(neighbor)
+                queue.append((neighbor, direction, distance + 1))
+        return None
+
+    def _decide(
+        self,
+        animal: Animal,
+        occupants: dict[Cell, list[Animal]],
+        population: Counter[Species],
+    ) -> Animal | None:
+        cell = animal.cell
+        neighbors = self.habitat.land[cell].neighbors
+        rabbit = animal.species == Species.RABBIT
+        if rabbit and neighbors:
+            fear_radius = 2 if animal.traits.boldness >= 0.60 else 3
+            threats = [
+                (c, r)
+                for c in range(cell[0] - fear_radius, cell[0] + fear_radius + 1)
+                for r in range(cell[1] - fear_radius, cell[1] + fear_radius + 1)
+                if abs(c - cell[0]) + abs(r - cell[1]) <= fear_radius
+                and any(
+                    other.species == Species.FOX for other in occupants.get((c, r), ())
+                )
+            ]
+            if threats and animal.stamina > 0.10:
+
+                def distance_to_threat(target: Cell) -> int:
+                    return min(
+                        abs(target[0] - c) + abs(target[1] - r) for c, r in threats
+                    )
+
+                safest = max(
+                    neighbors,
+                    key=lambda target: (
+                        distance_to_threat(target),
+                        target != animal.previous_cell,
+                    ),
+                )
+                if distance_to_threat(safest) >= distance_to_threat(cell):
+                    self._move(animal, safest, Action.FLEE)
+                    return None
+
+        if (
+            animal.stamina < (0.60 if animal.action == Action.REST else 0.18)
+            and max(animal.hunger, animal.thirst) < 0.89
+        ):
+            animal.action = Action.REST
+            return None
+
+        if (
+            not rabbit
+            and animal.thirst >= 0.44
+            and animal.thirst + 0.10 >= animal.hunger
+        ):
+            water = self._water_routes.get(cell)
+            if water == cell:
+                animal.thirst = max(0.0, animal.thirst - 0.65)
+                animal.action, animal.busy = Action.WATER, 1.2
+                self.stats.drinks += 1
+                return None
+            if water is not None:
+                self._move(animal, water, Action.DRINK)
+                return None
+
+        if rabbit and animal.hunger >= 0.36:
+
+            def has_carrot(target: Cell) -> bool:
+                plant = self.plants.get(target)
+                return plant is not None and plant.stage == CarrotStage.RIPE
+
+            food = self._route(cell, 8, has_carrot)
+            if food == cell and self.plants[cell].harvest(self._range(5.0, 13.0)):
+                animal.hunger = max(0.0, animal.hunger - 0.53)
+                animal.action, animal.busy = Action.EAT, 0.9
+                self.stats.carrots_eaten += 1
+                return None
+            if food is not None:
+                self._move(animal, food, Action.FORAGE)
+                return None
+
+        if not rabbit and animal.hunger >= 0.37:
+            prey = next(
+                (
+                    other
+                    for other in occupants.get(cell, ())
+                    if other.species == Species.RABBIT and other.progress <= 0.44
+                ),
+                None,
+            )
+            if prey is not None:
+                animal.hunger = max(0.0, animal.hunger - 0.55)
+                animal.weight = min(1.70, animal.weight + 0.15)
+                animal.action, animal.busy = Action.EAT, 2.0
+                return prey
+
+            def smells_prey(target: Cell) -> bool:
+                return target != cell and any(
+                    other.species == Species.RABBIT
+                    for other in occupants.get(target, ())
+                )
+
+            prey_route = self._route(
+                cell, 12 + int(5 * animal.traits.boldness), smells_prey
+            )
+            if prey_route is not None:
+                self._move(animal, prey_route, Action.HUNT)
+                return None
+
+        if (
+            animal.receptive
+            and population[animal.species] < RULES[animal.species].maximum_population
+        ):
+
+            def partner_at(target: Cell) -> Animal | None:
+                candidates = (
+                    other
+                    for other in occupants.get(target, ())
+                    if other.species == animal.species
+                    and other.sex != animal.sex
+                    and other.receptive
+                    and other.busy <= 0
+                    and (target != cell or other.next_cell is None)
+                    and (
+                        other.sex != Sex.FEMALE
+                        or animal.hunger < 0.55 + other.traits.sociability * 0.10
+                    )
+                    and (
+                        animal.sex != Sex.FEMALE
+                        or other.hunger < 0.55 + animal.traits.sociability * 0.10
+                    )
+                )
+                return next(candidates, None)
+
+            partner = partner_at(cell)
+            if partner is not None:
+                self._mate(animal, partner)
+                return None
+            mate_route = self._route(
+                cell, 9 if rabbit else 13, lambda target: partner_at(target) is not None
+            )
+            if mate_route is not None:
+                self._move(animal, mate_route, Action.MATE)
+                return None
+
+        if not neighbors or self.rng.random() < 0.25:
+            animal.action, animal.busy = Action.ROAM, self._range(0.25, 1.20)
+            return None
+        onward = [target for target in neighbors if target != animal.previous_cell]
+        self._move(animal, self._choice(onward or neighbors), Action.ROAM)
+        return None
+
+    def _move(self, animal: Animal, next_cell: Cell, action: Action) -> None:
+        animal.next_cell = next_cell
+        animal.action = action
+
+    def _mate(self, animal: Animal, partner: Animal) -> None:
+        rules = RULES[animal.species]
+        mother, father = (
+            (animal, partner) if animal.sex == Sex.FEMALE else (partner, animal)
+        )
+        mother.gestation = rules.gestation
+        mother.mate_traits = father.traits
+        for parent in (mother, father):
+            parent.urge = 0.0
+            parent.cooldown = rules.breeding_interval
+            parent.busy = 1.5
+            parent.action = Action.COURT
+
+    def _birth(self, mother: Animal, living: int) -> int:
+        father_traits = mother.mate_traits
+        assert father_traits is not None
+        mother.mate_traits = None
+        litter_max = 3 if mother.species == Species.RABBIT else 2
+        rules = RULES[mother.species]
+        count = min(
+            int(self._range(1, litter_max + 1)), rules.maximum_population - living
+        )
+        for _ in range(count):
+            sex = Sex.MALE if self.rng.random() < 0.5 else Sex.FEMALE
+            self._add_animal(
+                mother.species, sex, mother.cell, parents=(mother.traits, father_traits)
+            )
+        self.stats.births[mother.species] += count
+        mother.hunger = min(0.96, mother.hunger + 0.09)
+        return count

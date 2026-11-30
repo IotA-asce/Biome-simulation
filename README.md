@@ -1,6 +1,6 @@
 # Biome Simulation
 
-**Orbit a procedurally generated archipelago.** Biome Simulation builds seeded island terrain with warped Perlin noise, then renders mountains, beaches, rivers, and vegetation in a Pygame window. Regenerate the world to explore a different seed or switch to the underwater view to see what grows below the surface.
+Watch carrots, rabbits, and foxes live on a procedurally generated archipelago. The islands come from seeded Perlin noise and the ecosystem changes as plants grow, animals search for resources and mates, and generations turn over.
 
 ![Pygame render of seeded islands with ridges, beaches, water, and trees](docs/assets/archipelago.png)
 
@@ -11,24 +11,39 @@ Use Python 3.12 or later.
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python main.py
+.venv/bin/python main.py --seed 2026
 ```
+
+Omit `--seed` to generate a new world at launch. A seed reproduces the terrain, starting population, and simulation at each tick. Camera and time controls change how you observe the world.
 
 | Control | Action |
 | --- | --- |
 | Left drag or arrow keys | Orbit the terrain |
 | Mouse wheel | Zoom |
-| `R` | Generate terrain from a new seed |
-| `V` / `G` | Toggle vegetation / wireframe |
+| Click an animal or press `Tab` | Inspect needs, traits, age, and current behavior |
+| `F` | Follow the selected animal or return to the habitat if none is selected |
+| `Space` / `.` | Pause or resume / advance one tick while paused |
+| `1` / `2` / `3` | Run at 1×, 4×, or 12× speed |
+| `R` | Generate a new seeded ecosystem |
+| `V` / `G` | Toggle decorative vegetation / wireframe |
 | `U` | Switch between surface and underwater views |
 | `P` | Cycle render scale |
 | `Esc` | Quit |
+
+## First ecosystem
+
+- **Carrots** grow in fertile patches where elevation, slope, and soil moisture are suitable. Seasonal warmth and moisture control germination and growth. Green shoots mature into orange carrots, which stay edible for 34 simulated seconds before turning brown and rotting. Harvested and rotted patches can grow again from their seed banks.
+- **Rabbits** hop across connected land, seek ripe carrots when hungry, and flee nearby foxes. Boldness affects when they flee, while speed, endurance, and metabolism shape how they move and how often they need food.
+- **Foxes** hunt rabbits and drink at freshwater riverbanks or blue spring markers. Meals add weight, and enough excess weight slows travel. Boldness affects how far they search for prey.
+- **Both species** have male and female animals with overlapping personality ranges and different mating thresholds. Well-fed, mature, receptive partners can mate. Gestation produces litters with a mix of parental traits. Each animal has a seeded individual lifespan, and starvation, dehydration, or predation can end a life earlier.
+
+The first populations start on one connected island. Lifetimes and seasons use compressed simulation time, with population caps of 140 rabbits and 22 foxes. A species can die out on a given seed.
 
 ### Look below the surface
 
 ![Underwater view of the same generated terrain with shallow seabed vegetation](docs/assets/underwater.png)
 
-Both views come from the project’s software renderer. The terrain is a heightfield and the renderer projects and draws it from an orbit camera.
+Both terrain images come from the project’s software renderer. The terrain is a heightfield and the renderer projects and draws it from an orbit camera.
 
 ## Development
 
@@ -37,6 +52,6 @@ Both views come from the project’s software renderer. The terrain is a heightf
 .venv/bin/python -m pytest
 ```
 
-The tests cover deterministic noise generation. See the [project goals](GOALS.md) for the episode-by-episode roadmap. Planning and narration drafts are kept locally in the ignored `plans/` and `content/` directories.
+The simulation advances in fixed 0.125-second ticks independently of rendering. `biome_sim/habitat.py` builds land routes and soil from the terrain. `biome_sim/life.py` runs the lifecycle and agent logic and can be exercised without Pygame. Tests cover deterministic replay, plant stages, drinking, predation, gestation, and mortality. See the [project goals](GOALS.md) for the roadmap. Planning and narration drafts stay in the ignored `plans/` and `content/` directories.
 
 [MIT license](LICENSE)
