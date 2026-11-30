@@ -18,6 +18,9 @@ uniform vec3 light_right;
 uniform vec3 light_up;
 uniform float shadow_extent;
 uniform int pass_type;
+uniform float time;
+uniform float wind;
+uniform float foliage;
 out vec3 world;
 out vec3 normal;
 out vec3 color;
@@ -32,6 +35,14 @@ vec3 rotate(vec3 p) {
 void main() {
     world = offset + rotate(in_position * scale);
     normal = normalize(rotate(in_normal / scale));
+    if (foliage > 0.0) {
+        float tip = pow(clamp(0.5 + 0.5 * in_position.y, 0.0, 1.0), 2.0);
+        float gust = .63 * sin(time * 1.27 + dot(offset.xz,vec2(.123,.149)))
+                   + .37 * sin(time * 2.85 + dot(offset.xz,vec2(-.35,.22)));
+        vec2 deflection = vec2(.78,.53) * gust * tip * foliage * wind;
+        world.xz += deflection;
+        normal = normalize(normal - vec3(deflection.x, 0.0, deflection.y) * .12);
+    }
     color = pigment;
     object_id = int(pose.z + 0.5);
     light_position = vec3(dot(world, light_right) / shadow_extent,
@@ -51,6 +62,9 @@ uniform vec3 eye;
 uniform vec3 sun_direction;
 uniform vec3 haze;
 uniform float sun_power;
+uniform float daylight_level;
+uniform float soil_shift;
+uniform float rain_strength;
 uniform float time;
 uniform float terrain_size;
 uniform int terrain_grid;
@@ -106,6 +120,11 @@ void main() {
         material = mix(low, high, max(smoothstep(13.0, 23.0, world.y), smoothstep(.12,.57,1.0-n.y)));
         material = mix(vec3(.64,.56,.36), material, smoothstep(.34, 2.25, world.y+grass*.8));
         material = mix(vec3(.045,.21,.22), material, smoothstep(-9.0, .12, world.y));
+        float inland = smoothstep(.2, 2.5, world.y);
+        float wetness = max(0.0, soil_shift) * inland;
+        float dryness = max(0.0, -soil_shift) * inland;
+        material = mix(material, material * vec3(.64,.77,.78), wetness * 3.4);
+        material = mix(material, material * vec3(1.22,.93,.64), dryness * 3.2);
         material *= 0.92 + 0.16 * grain;
     }
     if (mode == 2) {
@@ -125,18 +144,21 @@ void main() {
         float fresnel = pow(1.0-abs(dot(view,n)), 3.0);
         float shallow = exp(-max(0.0,-height)*.27);
         vec3 ocean = mix(vec3(.034,.20,.28), vec3(.12,.52,.49), shallow);
-        float shimmer = pow(max(0.0, dot(reflect(-sun_direction,n),view)), 38.0);
+        float gloss = mix(38.0, 15.0, rain_strength);
+        float shimmer = pow(max(0.0, dot(reflect(-sun_direction,n),view)), gloss) * (1.0 - .72*rain_strength);
         float foam = (1.0 - smoothstep(.01,.60,abs(height + .23 + .27*sin(c)))) * (.37 + .63*noise(pos*.95));
         ocean = mix(ocean * (.40 + sun_power*.60), haze, .26*fresnel);
         ocean += vec3(.90,.66,.39) * shimmer * .52 * sun_power;
         ocean = mix(ocean, vec3(.74,.86,.71), foam * .58 * sun_power);
-        frag = vec4(mix(ocean,haze,fog*.76), underwater ? 0.34 : 1.0);
+        float horizon = max(fog*.75, smoothstep(150.0, 535.0, distance_to_eye));
+        frag = vec4(mix(ocean,haze,horizon), underwater ? 0.34 : 1.0);
         return;
     }
     float direct = max(0.0, dot(n,sun_direction));
     float light = .46 + .18 * max(0.0, n.y) + direct * sun_power * (.15 + .56 * shade(n));
     vec3 lit = material * light * vec3(1.08,1.03,.93);
     lit += material * vec3(.09,.14,.22) * (1.0-sun_power);
+    lit *= .66 + .34 * sqrt(daylight_level);
     if (object_id > 0 && object_id == selected_id) {
         float edge = pow(1.0 - max(0.0, dot(n, normalize(eye-world))), 2.5);
         lit += vec3(.34,.23,.08) * edge;
@@ -167,14 +189,49 @@ uniform vec3 up;
 uniform vec3 projection;
 uniform vec3 sun_direction;
 uniform float power;
+uniform float daylight_level;
+uniform float cloud_time;
+uniform float rain_strength;
 out vec4 frag;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float layered_noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1,0)), f.x),
+               mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
+}
 void main() {
     vec2 screen = uv * 2.0 - 1.0;
     vec3 ray = normalize(forward + right * (screen.x / projection.x) + up * (screen.y / projection.y));
-    vec3 atmosphere = mix(haze,ceiling,smoothstep(-.10,.69,ray.y));
+    vec3 atmosphere = mix(haze,ceiling,smoothstep(-.10,.67,ray.y));
     float sun = max(0.0,dot(ray,sun_direction));
-    atmosphere += vec3(.93,.54,.21) * pow(sun,14.0) * .29 * power;
-    atmosphere += vec3(1.0,.87,.54) * smoothstep(.999,.9996,sun) * power;
+    float dusk = smoothstep(.13,.35,daylight_level) * (1.0 - smoothstep(.40,.70,daylight_level));
+    atmosphere += vec3(.82,.41,.17) * pow(sun,13.0) * (.26 * power + .37 * dusk);
+    atmosphere += vec3(1.0,.87,.54) * smoothstep(.999,.99967,sun) * power * (1.0-.90*rain_strength);
+    if (ray.y > .01) {
+        float night = 1.0 - smoothstep(.08,.25,daylight_level);
+        if (night > .01) {
+            vec2 angles = vec2(atan(ray.z,ray.x), asin(clamp(ray.y,0.0,1.0))) * vec2(67.0,79.0);
+            vec2 cell = floor(angles);
+            float seed = hash(cell + vec2(7.7,11.8));
+            float star = (1.0 - smoothstep(.02,.16,length(fract(angles)-.5))) * step(.982,seed);
+            float twinkle = .69 + .31 * sin(cloud_time*2.1 + seed*247.0);
+            vec3 moon_dir = normalize(vec3(-sun_direction.x,.43,-sun_direction.z));
+            float facing_moon = max(0.0,dot(ray,moon_dir));
+            vec3 moon_glow = vec3(.57,.69,.88) * (.06*pow(facing_moon,53.0) + .50*smoothstep(.99924,.99955,facing_moon));
+            atmosphere += (vec3(.77,.84,1.0)*star*twinkle + moon_glow)*night*smoothstep(.01,.20,ray.y);
+        }
+        vec2 plane = ray.xz / (ray.y + .27);
+        vec2 drifting = plane * 2.5 + vec2(cloud_time*.026, -cloud_time*.015);
+        float cloud = layered_noise(drifting)*.56 + layered_noise(drifting*2.05)*.29
+                    + layered_noise(drifting*4.12)*.15;
+        float coverage = mix(.58,.33,rain_strength);
+        float thickness = smoothstep(coverage, min(.96,coverage+.24), cloud);
+        vec3 cloud_color = mix(vec3(.15,.18,.26),vec3(.83,.86,.83),sqrt(daylight_level));
+        cloud_color = mix(cloud_color,vec3(.39,.45,.49),rain_strength*.76);
+        cloud_color += vec3(.32,.15,.06)*pow(sun,6.0)*dusk;
+        atmosphere = mix(atmosphere,cloud_color, thickness*smoothstep(.01,.21,ray.y)*.87);
+    }
     frag = vec4(atmosphere,1.0);
 }
 """
@@ -185,9 +242,27 @@ in vec2 uv;
 uniform sampler2D scene;
 uniform sampler2D hud;
 out vec4 frag;
+const vec3 luminance = vec3(.299,.587,.114);
+vec3 filtered_scene() {
+    vec3 center = texture(scene,uv).rgb;
+    vec2 pixel = 1.0 / vec2(textureSize(scene,0));
+    float a = dot(texture(scene,uv + pixel*vec2(-.5,.5)).rgb,luminance);
+    float b = dot(texture(scene,uv + pixel*vec2(.5,.5)).rgb,luminance);
+    float c = dot(texture(scene,uv + pixel*vec2(-.5,-.5)).rgb,luminance);
+    float d = dot(texture(scene,uv + pixel*vec2(.5,-.5)).rgb,luminance);
+    float middle = dot(center,luminance);
+    float darkest = min(middle,min(min(a,b),min(c,d)));
+    float brightest = max(middle,max(max(a,b),max(c,d)));
+    if (brightest - darkest < max(.047, brightest*.11)) return center;
+    vec2 edge = vec2((c+d)-(a+b),(a+c)-(b+d));
+    float reduce = max(.011,(a+b+c+d)*.033);
+    edge = clamp(edge / (min(abs(edge.x),abs(edge.y))+reduce),vec2(-3),vec2(3))*pixel;
+    vec3 average = .5*(texture(scene,uv-edge*.27).rgb+texture(scene,uv+edge*.27).rgb);
+    return mix(center,average,.76);
+}
 void main() {
     vec4 overlay = texture(hud, vec2(uv.x, 1.0-uv.y));
-    frag = vec4(mix(texture(scene,uv).rgb, overlay.rgb, overlay.a),1.0);
+    frag = vec4(mix(filtered_scene(),overlay.rgb,overlay.a),1.0);
 }
 """
 
@@ -200,6 +275,7 @@ uniform vec3 forward;
 uniform vec3 projection;
 uniform float time;
 uniform float rain;
+uniform float wind;
 out float visibility;
 float random(vec2 p) { return fract(sin(dot(p, vec2(14.789, 49.949))) * 43758.54); }
 void main() {
@@ -210,8 +286,9 @@ void main() {
     float ceiling = (floor(eye.y / 14.0) + 2.0) * 14.0;
     float height = ceiling - mod(time * (14.5 + scatter * 3.0) + scatter * 56.0, 56.0);
     float tip = float(gl_VertexID % 2);
-    vec3 p = vec3(xz.x + height * 0.095 + tip * .065, height + tip * .70,
-                  xz.y + height * 0.045 + tip * .033);
+    vec2 lean = vec2(.178,.096) * wind * (1.0 + .24 * sin(time * .72 + scatter*3.0));
+    vec3 p = vec3(xz.x + (height + tip*.70) * lean.x, height + tip * .70,
+                  xz.y + (height + tip*.70) * lean.y);
     vec3 ray = p - eye;
     float depth = dot(ray, forward);
     gl_Position = vec4(dot(ray,right) * projection.x,dot(ray,up) * projection.y,

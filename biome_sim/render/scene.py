@@ -190,7 +190,9 @@ class Scene:
     def _camera(self, frame: CameraFrame, time: float, weather: Weather) -> None:
         projection = (2 * frame.f / frame.w, 2 * frame.f / frame.h, frame.near)
         phase = (time / DAY_CYCLE_SECONDS) * tau + 1.0
-        sun_power = daylight(time) * (1 - 0.64 * weather.rain)
+        sun_level = daylight(time)
+        sun_power = sun_level * (1 - 0.64 * weather.rain)
+        wind = 0.62 + 0.48 * weather.rain + 0.16 * weather.dry
         sun = normalize(
             -0.62 + 0.17 * cos(phase),
             0.38 + 0.31 * sin(phase),
@@ -225,6 +227,7 @@ class Scene:
             ("projection", projection),
             ("time", time),
             ("rain", weather.rain),
+            ("wind", wind),
         ):
             self.rain_program[name].value = value
         for program in (self.program, self.sky):
@@ -236,6 +239,13 @@ class Scene:
             program["haze"].value = haze
         self.sky["ceiling"].value = ceiling
         self.sky["power"].value = sun_power
+        self.sky["cloud_time"].value = time
+        self.sky["daylight_level"].value = sun_level
+        self.sky["rain_strength"].value = weather.rain
+        self.program["daylight_level"].value = sun_level
+        self.program["wind"].value = wind
+        self.program["soil_shift"].value = weather.moisture_delta
+        self.program["rain_strength"].value = weather.rain
         self.program["eye"].value = frame.cam_pos
         self.program["light_right"].value = light_right
         self.program["light_up"].value = light_up
@@ -244,11 +254,15 @@ class Scene:
 
     def _world(self, show_vegetation: bool) -> None:
         self.program["mode"].value = 1
+        self.program["foliage"].value = 0.0
         self.ground.draw()
         self.program["mode"].value = 0
         if show_vegetation:
-            for batch in self.static.values():
+            foliage_bend = {"pine": 0.34, "cone": 0.19}
+            for kind, batch in self.static.items():
+                self.program["foliage"].value = foliage_bend.get(kind, 0.0)
                 batch.draw()
+            self.program["foliage"].value = 0.0
         for batch in self.shelters.values():
             batch.draw()
         for batch in self.dynamic.values():

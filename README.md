@@ -34,7 +34,7 @@ Omit `--seed` to generate a new world at launch. A seed reproduces the terrain, 
 
 ## 3D view
 
-The 3D renderer uses shared depth for terrain, plants, and wildlife. The sky and water move with simulated time, and the sun casts shadows across the island. Rain is drawn in world space and can be seen from the ground or an overhead view. Use `Tab` and `F` to watch a rabbit push off and land on uneven ground, or follow a fox as its legs bend around planted paws. `P` adjusts the 3D scene resolution while keeping the inspector sharp.
+The 3D renderer uses shared depth for terrain, plants, and wildlife. The sky and water move with simulated time, and the sun casts shadows across the island. Clouds move with the weather, foliage sways in gusts, and rain darkens the ground. The night sky has stars and a moon. The 3D image uses anti-aliasing while HUD text stays sharp. Use `Tab` and `F` to watch a rabbit push off and land on uneven ground, or follow a fox as its legs bend around planted paws. `P` adjusts the 3D scene resolution while keeping the inspector sharp.
 
 ## Ecosystem
 

@@ -8,6 +8,7 @@ import pygame
 
 from biome_sim.life import CarrotStage, Death, LifeSimulation, Sex, Species
 from biome_sim.pollination import Bloom
+from biome_sim.weather import daylight
 
 CARROT_COLORS = {
     CarrotStage.GROWING: (168, 222, 99),
@@ -65,6 +66,10 @@ def draw_life_hud(
     stages = Counter(p.stage for p in sim.plants.values())
     dead = sum(sim.stats.deaths.values())
     hunts = sim.stats.deaths[Species.RABBIT, Death.PREDATION]
+    light = daylight(sim.time)
+    time_of_day = (
+        "Night" if light < 0.18 else "Twilight" if light < 0.45 else "Daylight"
+    )
     meadow = sim.pollination
     blooms = sum(flower.stage == Bloom.OPEN for flower in meadow.flowers.values())
     _panel(
@@ -73,7 +78,7 @@ def draw_life_hud(
         [
             (clock, ink),
             (
-                f"{sim.weather.condition.title()}  ·  Soil moisture {100 * sim.weather.moisture_delta:+.0f} points",
+                f"{sim.weather.condition.title()}  ·  {time_of_day}  ·  Soil moisture {100 * sim.weather.moisture_delta:+.0f} points",
                 WATER_COLOR,
             ),
             (
