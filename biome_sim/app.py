@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from math import exp
+from math import cos, exp, hypot, sin
 
 import moderngl
 import pygame
@@ -13,6 +13,7 @@ from biome_sim.render.camera import OrbitCamera
 from biome_sim.render.history import draw_history
 from biome_sim.render.life import draw_life_hud
 from biome_sim.render.models import motion
+from biome_sim.render.overview import Overview, map_region, world_position
 from biome_sim.render.scene import Scene
 from biome_sim.vegetation.vegetation import VegetationField
 
@@ -80,6 +81,8 @@ def _run(initial_seed: int | None, *, hidden: bool, initial_tick: int) -> None:
     following = wireframe = underwater = False
     vegetation_visible = True
     history_visible = False
+    map_visible = False
+    overview: Overview | None = None
     selected: int | None = None
     hive_cursor = -1
     elapsed = 0.0
@@ -89,6 +92,7 @@ def _run(initial_seed: int | None, *, hidden: bool, initial_tick: int) -> None:
     clock = pygame.time.Clock()
     pressed_at: tuple[int, int] | None = None
     dragged = False
+    map_press = False
     hud: pygame.Surface | None = None
     running = True
     while running:
@@ -109,6 +113,7 @@ def _run(initial_seed: int | None, *, hidden: bool, initial_tick: int) -> None:
                     scene.load_world(terrain, vegetation, life)
                     selected, following, elapsed = None, False, 0.0
                     hive_cursor = -1
+                    overview = None
                     pick = None
                     center()
                     clock.tick()
@@ -149,6 +154,15 @@ def _run(initial_seed: int | None, *, hidden: bool, initial_tick: int) -> None:
                     selected, following = None, False
                 elif key == pygame.K_h:
                     history_visible = not history_visible
+                    if history_visible:
+                        map_visible = False
+                elif key == pygame.K_m:
+                    map_visible = not map_visible
+                    if map_visible:
+                        history_visible = False
+                elif key == pygame.K_HOME:
+                    following = False
+                    center()
                 elif key == pygame.K_g:
                     wireframe = not wireframe
                 elif key == pygame.K_u:
@@ -162,15 +176,38 @@ def _run(initial_seed: int | None, *, hidden: bool, initial_tick: int) -> None:
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 pressed_at = event.pos
                 dragged = False
-            elif event.type == pygame.MOUSEMOTION and pressed_at is not None:
+                map_press = map_visible and map_region(
+                    pygame.display.get_window_size()
+                ).collidepoint(event.pos)
+            elif (
+                event.type == pygame.MOUSEMOTION
+                and pressed_at is not None
+                and not map_press
+            ):
                 if dragged or pygame.Vector2(event.pos).distance_to(pressed_at) > 4:
                     dragged = True
                     cam.yaw += event.rel[0] * 0.007
                     cam.pitch -= event.rel[1] * 0.007
             elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
                 if pressed_at is not None and not dragged:
-                    pick = event.pos
+                    if map_press:
+                        bounds = map_region(pygame.display.get_window_size())
+                        if map_visible and bounds.collidepoint(event.pos):
+                            x, z = world_position(
+                                bounds, terrain.params.size, event.pos
+                            )
+                            floor = terrain.surface_height(x, z)
+                            cam.target = (
+                                x,
+                                (floor if underwater else max(0, floor)) + 0.9,
+                                z,
+                            )
+                            cam.distance, cam.pitch = 36.0, 0.56
+                            selected, following = None, False
+                    else:
+                        pick = event.pos
                 pressed_at = None
+                map_press = False
         if not running:
             break
         if not paused:
@@ -182,6 +219,26 @@ def _run(initial_seed: int | None, *, hidden: bool, initial_tick: int) -> None:
         cam.yaw += (keys[pygame.K_RIGHT] - keys[pygame.K_LEFT]) * frame_seconds * 1.6
         cam.pitch += (keys[pygame.K_DOWN] - keys[pygame.K_UP]) * frame_seconds * 1.6
         cam.pitch = max(-1.24, min(1.37, cam.pitch))
+        side = keys[pygame.K_d] - keys[pygame.K_a]
+        forward = keys[pygame.K_w] - keys[pygame.K_s]
+        if side or forward:
+            following = False
+            pace = min(95.0, max(11.0, cam.distance * 0.62))
+            if keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT]:
+                pace *= 1.8
+            stride = frame_seconds * pace / hypot(side, forward)
+            dx = (side * sin(cam.yaw) - forward * cos(cam.yaw)) * stride
+            dz = (-side * cos(cam.yaw) - forward * sin(cam.yaw)) * stride
+            half = terrain.params.size / 2
+            x = max(-half, min(half, cam.target[0] + dx))
+            z = max(-half, min(half, cam.target[2] + dz))
+            floor = terrain.surface_height(x, z)
+            y = (floor if underwater else max(0.0, floor)) + 0.9
+            cam.target = (
+                x,
+                cam.target[1] + (y - cam.target[1]) * (1 - exp(-frame_seconds * 8)),
+                z,
+            )
         animal = life.animals.get(selected)
         if animal is None:
             selected, following = None, False
@@ -217,5 +274,9 @@ def _run(initial_seed: int | None, *, hidden: bool, initial_tick: int) -> None:
         )
         if history_visible:
             draw_history(hud, font, life.history)
+        if map_visible:
+            if overview is None:
+                overview = Overview(terrain)
+            overview.draw(hud, font, life, cam.target, selected, elapsed)
         scene.present(hud)
         pygame.display.flip()

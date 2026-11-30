@@ -19,6 +19,9 @@ Omit `--seed` to generate a new world at launch. A seed reproduces the terrain, 
 | Control | Action |
 | --- | --- |
 | Left drag or arrow keys | Orbit the terrain |
+| `W` / `A` / `S` / `D` | Pan the camera. Hold `Shift` to move faster |
+| `Home` | Return to the habitat overview |
+| `M` | Open the map. Click a point to move the camera there |
 | Mouse wheel | Zoom |
 | Click an animal or press `Tab` | Inspect needs, traits, age, and current behavior |
 | `F` | Follow the selected animal or return to the habitat if none is selected |
