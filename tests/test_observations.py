@@ -1,6 +1,8 @@
 from biome_sim.habitat import Ground, Habitat
 from biome_sim.life import STEP, LifeSimulation, Sex, Species
 from biome_sim.observations import HISTORY_SECONDS, SAMPLE_SECONDS
+from biome_sim.pollination import Bloom
+from biome_sim.terrain.terrain import Terrain, TerrainParams
 
 
 def test_history_changes_at_simulation_sample_boundaries() -> None:
@@ -33,3 +35,25 @@ def test_history_memory_is_bounded_and_world_starts_fresh() -> None:
     assert sim.history[-1].second - sim.history[0].second == HISTORY_SECONDS
     new_world = LifeSimulation(habitat, 7, populate=False)
     assert [sample.second for sample in new_world.history] == [0]
+
+
+def test_history_samples_flowering_active_workers_and_fish() -> None:
+    terrain = Terrain(TerrainParams(seed=2026, grid=41))
+    sim = LifeSimulation(Habitat.from_terrain(terrain), 2026, terrain=terrain)
+    sample = sim.history[-1]
+    assert sample.bees_outside == 0
+    assert (
+        sample.open_flowers
+        == sum(p.stage == Bloom.OPEN for p in sim.pollination.flowers.values())
+        > 0
+    )
+    assert sim.aquatic is not None
+    assert sample.fish == sum(len(school.fish) for school in sim.aquatic.schools) > 0
+    for _ in range(round(SAMPLE_SECONDS / STEP)):
+        sim.step()
+    sample = sim.history[-1]
+    active = sum(
+        bee.destination is not None or bee.cell != bee.home
+        for bee in sim.pollination.workers.values()
+    )
+    assert sample.bees_outside == active > 0

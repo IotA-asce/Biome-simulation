@@ -64,7 +64,7 @@ The 3D renderer uses shared depth for terrain, plants, and wildlife. The sky and
 
 ## Ecosystem
 
-Press `H` to chart living rabbits and foxes, ripe carrots, and rainfall over the last twelve simulated minutes. The sample interval is two simulated seconds.
+Press `H` to chart living rabbits and foxes, ripe carrots, and rainfall over the last twelve simulated minutes. Press `Shift+H` to switch to open flowers, bees outside the hive, and fish. The sample interval is two simulated seconds.
 
 - **Coastal fish** school in three dimensions around renewable algae beds. Nearby fish align, stay together, and keep some space between them. Depth limits keep them between the surface and seabed. Adults can spawn when the feeding ground has reserves.
 - **Wildflowers and bees** support each other. In warm, bright weather, workers carry pollen between flowers and bring nectar home. Pollinated blooms can seed nearby soil, and stocked hives can hatch workers. Bees return to shelter in rain or darkness.

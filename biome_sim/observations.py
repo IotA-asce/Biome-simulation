@@ -13,3 +13,6 @@ class Observation:
     foxes: int
     ripe_carrots: int
     rain: float
+    open_flowers: int
+    bees_outside: int
+    fish: int

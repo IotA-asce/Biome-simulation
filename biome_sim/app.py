@@ -91,6 +91,7 @@ def _run(
     following = wireframe = underwater = False
     vegetation_visible = True
     history_visible = False
+    pollinator_history = False
     map_visible = False
     overview: Overview | None = None
     selected: int | None = None
@@ -189,7 +190,11 @@ def _run(
                 elif key == pygame.K_n:
                     audio.toggle()
                 elif key == pygame.K_h:
-                    history_visible = not history_visible
+                    if getattr(event, "mod", 0) & pygame.KMOD_SHIFT:
+                        pollinator_history = not pollinator_history
+                        history_visible = True
+                    else:
+                        history_visible = not history_visible
                     if history_visible:
                         map_visible = False
                 elif key == pygame.K_m:
@@ -319,7 +324,9 @@ def _run(
             hud, font, life, seed, speed, paused, selected, following, clock.get_fps()
         )
         if history_visible:
-            draw_history(hud, font, life.history)
+            draw_history(
+                hud, font, life.history, pollinators_and_fish=pollinator_history
+            )
         if map_visible:
             if overview is None:
                 overview = Overview(terrain)

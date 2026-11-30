@@ -13,7 +13,7 @@ from biome_sim.core.prng import Mulberry32
 from biome_sim.habitat import Cell, Habitat
 from biome_sim.nutrients import CarrionCycle
 from biome_sim.observations import HISTORY_SECONDS, SAMPLE_SECONDS, Observation
-from biome_sim.pollination import Pollination
+from biome_sim.pollination import Bloom, Pollination
 from biome_sim.scenario import Scenario
 from biome_sim.terrain.terrain import Terrain
 from biome_sim.weather import Condition, Weather, daylight
@@ -521,6 +521,17 @@ class LifeSimulation:
                     plant.stage == CarrotStage.RIPE for plant in self.plants.values()
                 ),
                 rain=self.weather.rain,
+                open_flowers=sum(
+                    flower.stage == Bloom.OPEN
+                    for flower in self.pollination.flowers.values()
+                ),
+                bees_outside=sum(
+                    bee.cell != bee.home or bee.destination is not None
+                    for bee in self.pollination.workers.values()
+                ),
+                fish=sum(len(school.fish) for school in self.aquatic.schools)
+                if self.aquatic is not None
+                else 0,
             )
         )
 

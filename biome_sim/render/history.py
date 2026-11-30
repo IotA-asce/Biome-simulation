@@ -23,7 +23,11 @@ LINE = (46, 65, 65)
 
 
 def draw_history(
-    screen: pygame.Surface, font: pygame.font.Font, history: Iterable[Observation]
+    screen: pygame.Surface,
+    font: pygame.font.Font,
+    history: Iterable[Observation],
+    *,
+    pollinators_and_fish: bool = False,
 ) -> None:
     samples = list(history)
     if not samples or screen.get_height() < 350 or screen.get_width() < 270:
@@ -32,8 +36,14 @@ def draw_history(
     h = 244 if screen.get_height() >= 515 else 168
     chart = pygame.Surface((w, h), pygame.SRCALPHA)
     pygame.draw.rect(chart, (13, 21, 24, 243), chart.get_rect(), border_radius=7)
-    title = font.render("Ecosystem history", True, INK)
-    hint = font.render("H close", True, MUTED)
+    title = font.render(
+        "Pollinators and fish" if pollinators_and_fish else "Ecosystem history",
+        True,
+        INK,
+    )
+    hint = font.render(
+        "Shift+H switch  ·  H close" if w >= 350 else "H close", True, MUTED
+    )
     chart.blit(title, (12, 10))
     chart.blit(hint, (w - hint.get_width() - 12, 10))
     newest = samples[-1]
@@ -63,6 +73,27 @@ def draw_history(
             FOX_COLOR,
         ),
     )
+    if pollinators_and_fish:
+        rows = (
+            (
+                "Open flowers",
+                lambda sample: sample.open_flowers,
+                max(10, max(s.open_flowers for s in samples)),
+                (229, 172, 233),
+            ),
+            (
+                "Bees outside",
+                lambda sample: sample.bees_outside,
+                max(10, max(s.bees_outside for s in samples)),
+                (246, 199, 105),
+            ),
+            (
+                "Coastal fish",
+                lambda sample: sample.fish,
+                max(10, max(s.fish for s in samples)),
+                WATER_COLOR,
+            ),
+        )
     x_positions = [
         round(plot_x + (plot_right - plot_x) * (sample.second - first) / (last - first))
         for sample in samples
