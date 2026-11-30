@@ -131,6 +131,7 @@ def test_reproduction_requires_opposite_sex_adults_and_gestation(
     male = sim._add_animal(species, Sex.MALE, (0, 0))
     for animal in sim.animals.values():
         animal.hunger, animal.thirst, animal.urge = 0.10, 0.1, 1.0
+        animal.weight = 1.10
     sim.step()
     assert [animal.mate_traits for animal in sim.animals.values()] == [None, None, None]
 
@@ -273,3 +274,56 @@ def test_fox_mother_seeks_a_den_and_pups_emerge_after_birth() -> None:
     assert all(animal.sheltered and animal.cell == (3, 0) for animal in cubs)
     advance(sim, 6)
     assert all(not animal.sheltered for animal in cubs)
+
+
+def test_fox_stalks_a_nearby_rabbit_before_running_it_down() -> None:
+    sim = LifeSimulation(line_habitat(7), 14, populate=False)
+    fox = sim._add_animal(Species.FOX, Sex.MALE, (0, 0), adult=True)
+    prey = sim._add_animal(Species.RABBIT, Sex.FEMALE, (4, 0), adult=True)
+    fox.hunger, fox.thirst, fox.urge = 0.68, 0.1, 0
+    prey.busy = 100
+    ordinary_speed = fox.travel_speed
+    sim.step()
+    assert fox.action == Action.STALK and fox.next_cell == (1, 0)
+    assert fox.travel_speed < ordinary_speed
+    advance(sim, 7)
+    assert prey.id not in sim.animals
+    assert sim.stats.deaths[Species.RABBIT, Death.PREDATION] == 1
+
+
+def test_fox_catches_an_exposed_rabbit_as_it_enters_reach() -> None:
+    sim = LifeSimulation(line_habitat(2), 7, populate=False)
+    rabbit = sim._add_animal(Species.RABBIT, Sex.FEMALE, (1, 0), adult=True)
+    rabbit.next_cell, rabbit.progress = (0, 0), 0.62
+    fox = sim._add_animal(Species.FOX, Sex.MALE, (0, 0), adult=True)
+    fox.hunger, fox.thirst = 0.61, 0.1
+    sim.step()
+    assert rabbit.cell == (1, 0)
+    assert rabbit.id not in sim.animals and fox.action == Action.EAT
+
+
+def test_nearby_receptive_foxes_can_wait_and_meet_while_peckish() -> None:
+    sim = LifeSimulation(line_habitat(5), 8, populate=False)
+    female = sim._add_animal(Species.FOX, Sex.FEMALE, (0, 0), adult=True)
+    male = sim._add_animal(Species.FOX, Sex.MALE, (2, 0), adult=True)
+    prey = sim._add_animal(Species.RABBIT, Sex.MALE, (4, 0), adult=True)
+    prey.busy = 10.0
+    for fox in (female, male):
+        fox.hunger, fox.thirst, fox.urge, fox.weight = 0.46, 0.1, 1, 1.10
+    sim.step()
+    assert female.action == Action.CALL
+    assert male.action == Action.MATE
+    for _ in range(round(3 / STEP)):
+        sim.step()
+        if female.mate_traits is not None:
+            break
+    assert female.mate_traits == male.traits and female.cell == male.cell
+
+
+def test_fox_mothers_need_body_reserves_to_breed() -> None:
+    sim = LifeSimulation(line_habitat(), 7, populate=False)
+    fox = sim._add_animal(Species.FOX, Sex.FEMALE, (0, 0), adult=True)
+    fox.hunger, fox.thirst, fox.urge, fox.weight = 0.2, 0.2, 1, 0.90
+    assert not fox.receptive
+    fox.weight = 1.07
+    assert fox.receptive

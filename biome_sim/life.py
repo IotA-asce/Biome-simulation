@@ -16,6 +16,7 @@ from biome_sim.weather import Weather
 STEP = 0.125  # Simulated seconds per tick.
 SEASON_LENGTH = 180.0
 BURROW_CAPACITY = 3
+FOX_BREEDING_WEIGHT = 1.03
 
 
 class CarrotStage(StrEnum):
@@ -78,9 +79,11 @@ class Action(StrEnum):
     ROAM = "roaming"
     FORAGE = "seeking carrots"
     HUNT = "hunting rabbits"
+    STALK = "stalking rabbit"
     FLEE = "fleeing fox"
     DRINK = "seeking water"
     MATE = "seeking mate"
+    CALL = "waiting for mate"
     REST = "resting"
     EAT = "eating"
     WATER = "drinking"
@@ -115,7 +118,7 @@ RULES = {
         5.4, 0.0075, 0.0, 22.0, (155.0, 335.0), 12.0, 35.0, 140
     ),
     Species.FOX: SpeciesRules(
-        6.8, 0.0070, 0.0060, 34.0, (220.0, 440.0), 20.0, 55.0, 22
+        6.8, 0.0070, 0.0060, 34.0, (220.0, 440.0), 20.0, 55.0, 14
     ),
 }
 
@@ -173,8 +176,14 @@ class Animal:
         threshold = (
             0.76 if self.sex == Sex.FEMALE else 0.65
         ) - self.traits.sociability * 0.24
+        enough_reserves = (
+            self.species != Species.FOX
+            or self.sex != Sex.FEMALE
+            or self.weight >= FOX_BREEDING_WEIGHT
+        )
         return (
             self.adult
+            and enough_reserves
             and not self.sheltered
             and self.cooldown <= 0
             and self.mate_traits is None
@@ -191,11 +200,11 @@ class Animal:
             if self.species == Species.FOX
             else 1.0
         )
-        pace = (
-            1.0
-            if self.action in (Action.FLEE, Action.HUNT, Action.SEEK_BURROW)
-            else 0.78
-        )
+        pace = 0.78
+        if self.action == Action.STALK:
+            pace = 0.62
+        elif self.action in (Action.FLEE, Action.HUNT, Action.SEEK_BURROW):
+            pace = 1.0
         growth = 1.0 if self.adult else 0.70
         return (
             RULES[self.species].speed
@@ -301,8 +310,13 @@ class LifeSimulation:
         river = sorted(self.habitat.freshwater)
         if not river or founders < 4:
             return
+        hunting_ground = [
+            cell
+            for cell in forage
+            if any(abs(cell[0] - col) + abs(cell[1] - row) <= 15 for col, row in river)
+        ]
         for i in range(min(3, max(1, founders // 12))):
-            territory = self._choice(nearby if i == 0 else river)
+            territory = self._choice(nearby if i == 0 else hunting_ground or forage)
             self._add_animal(Species.FOX, Sex.MALE, territory, adult=True)
             adjacent = self.habitat.land[territory].neighbors
             self._add_animal(
@@ -603,31 +617,33 @@ class LifeSimulation:
                 self._move(animal, food, Action.FORAGE)
                 return None
 
-        if not rabbit and animal.hunger >= 0.37:
-            prey = next(
-                (
-                    other
-                    for other in occupants.get(cell, ())
-                    if other.species == Species.RABBIT
-                    and not other.sheltered
-                    and other.progress <= 0.44
-                ),
-                None,
-            )
+        looking_for_mate = False
+        if not rabbit and animal.hunger >= 0.39:
+            prey = self._catchable_prey(animal, occupants)
             if prey is not None:
                 animal.hunger = max(0.0, animal.hunger - 0.55)
                 animal.weight = min(1.70, animal.weight + 0.15)
                 animal.action, animal.busy = Action.EAT, 2.0
                 return prey
 
-            def smells_prey(target: Cell) -> bool:
+            if animal.urge >= 0.70 and animal.hunger < 0.56 and animal.thirst < 0.56:
+                looking_for_mate = True
+                if self._seek_mate(animal, occupants, population):
+                    return None
+
+            def senses_prey(target: Cell) -> bool:
                 return target != cell and any(
                     other.species == Species.RABBIT and not other.sheltered
                     for other in occupants.get(target, ())
                 )
 
+            prey_route = self._route(cell, 5, senses_prey)
+            if prey_route is not None:
+                action = Action.HUNT if senses_prey(prey_route) else Action.STALK
+                self._move(animal, prey_route, action)
+                return None
             prey_route = self._route(
-                cell, 12 + int(5 * animal.traits.boldness), smells_prey
+                cell, 14 + int(5 * animal.traits.boldness), senses_prey
             )
             if prey_route is not None:
                 self._move(animal, prey_route, Action.HUNT)
@@ -647,41 +663,8 @@ class LifeSimulation:
                     self._move(animal, den, Action.DEN)
                     return None
 
-        if (
-            animal.receptive
-            and population[animal.species] < RULES[animal.species].maximum_population
-        ):
-
-            def partner_at(target: Cell) -> Animal | None:
-                candidates = (
-                    other
-                    for other in occupants.get(target, ())
-                    if other.species == animal.species
-                    and other.sex != animal.sex
-                    and other.receptive
-                    and other.busy <= 0
-                    and (target != cell or other.next_cell is None)
-                    and (
-                        other.sex != Sex.FEMALE
-                        or animal.hunger < 0.55 + other.traits.sociability * 0.10
-                    )
-                    and (
-                        animal.sex != Sex.FEMALE
-                        or other.hunger < 0.55 + animal.traits.sociability * 0.10
-                    )
-                )
-                return next(candidates, None)
-
-            partner = partner_at(cell)
-            if partner is not None:
-                self._mate(animal, partner)
-                return None
-            mate_route = self._route(
-                cell, 9 if rabbit else 13, lambda target: partner_at(target) is not None
-            )
-            if mate_route is not None:
-                self._move(animal, mate_route, Action.MATE)
-                return None
+        if not looking_for_mate and self._seek_mate(animal, occupants, population):
+            return None
 
         if not neighbors or self.rng.random() < 0.25:
             animal.action, animal.busy = Action.ROAM, self._range(0.25, 1.20)
@@ -689,6 +672,76 @@ class LifeSimulation:
         onward = [target for target in neighbors if target != animal.previous_cell]
         self._move(animal, self._choice(onward or neighbors), Action.ROAM)
         return None
+
+    def _catchable_prey(
+        self, fox: Animal, occupants: dict[Cell, list[Animal]]
+    ) -> Animal | None:
+        cell = fox.cell
+        for target in (cell, *self.habitat.land[cell].neighbors):
+            for prey in occupants.get(target, ()):
+                if prey.species != Species.RABBIT or prey.sheltered:
+                    continue
+                if target == cell and prey.progress <= 0.44:
+                    return prey
+                if prey.next_cell == cell and prey.progress >= 0.60:
+                    return prey
+        return None
+
+    def _seek_mate(
+        self,
+        animal: Animal,
+        occupants: dict[Cell, list[Animal]],
+        population: Counter[Species],
+    ) -> bool:
+        if (
+            not animal.receptive
+            or population[animal.species] >= RULES[animal.species].maximum_population
+        ):
+            return False
+        cell = animal.cell
+        fox = animal.species == Species.FOX
+
+        def partner_at(target: Cell) -> Animal | None:
+            for other in occupants.get(target, ()):
+                if (
+                    other.species != animal.species
+                    or other.sex == animal.sex
+                    or not other.receptive
+                    or other.busy > 0
+                ):
+                    continue
+                if (
+                    target == cell
+                    and other.next_cell is not None
+                    and (not fox or other.progress > 0.22)
+                ):
+                    continue
+                female, male = (
+                    (other, animal) if other.sex == Sex.FEMALE else (animal, other)
+                )
+                if male.hunger < 0.55 + female.traits.sociability * 0.10:
+                    return other
+            return None
+
+        partner = partner_at(cell)
+        if partner is not None:
+            self._mate(animal, partner)
+            return True
+        if (
+            fox
+            and animal.sex == Sex.FEMALE
+            and self._route(cell, 3, lambda target: partner_at(target) is not None)
+            is not None
+        ):
+            animal.action = Action.CALL
+            return True
+        route = self._route(
+            cell, 21 if fox else 9, lambda target: partner_at(target) is not None
+        )
+        if route is None:
+            return False
+        self._move(animal, route, Action.MATE)
+        return True
 
     def _avoid_foxes(self, animal: Animal, occupants: dict[Cell, list[Animal]]) -> bool:
         cell = animal.cell
@@ -700,7 +753,12 @@ class LifeSimulation:
             for r in range(cell[1] - fear, cell[1] + fear + 1)
             if abs(c - cell[0]) + abs(r - cell[1]) <= fear
             and any(
-                other.species == Species.FOX and not other.sheltered
+                other.species == Species.FOX
+                and not other.sheltered
+                and (
+                    other.action != Action.STALK
+                    or abs(c - cell[0]) + abs(r - cell[1]) <= fear - 1
+                )
                 for other in occupants.get((c, r), ())
             )
         ]
@@ -761,6 +819,8 @@ class LifeSimulation:
         mother.gestation = rules.gestation
         mother.mate_traits = father.traits
         for parent in (mother, father):
+            parent.next_cell = None
+            parent.progress = 0.0
             parent.urge = 0.0
             parent.cooldown = rules.breeding_interval
             parent.busy = 1.5

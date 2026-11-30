@@ -43,10 +43,10 @@ Press `H` to chart living rabbits and foxes, ripe carrots, and rainfall over the
 - **Carrots** grow in fertile patches where elevation, slope, and soil moisture are suitable. Seasonal warmth and moisture control germination and growth. Green shoots mature into orange carrots, which stay edible for 34 simulated seconds before turning brown and rotting. Harvested and rotted patches can grow again from their seed banks.
 - **Rabbits** hop across connected land, seek ripe carrots when hungry, and flee nearby foxes. Boldness affects when they flee, while speed, endurance, and metabolism shape how they move and how often they need food.
 - **Burrows and dens** give animals places to go. Threatened rabbits can take cover in nearby three-animal burrows. Hunger keeps rising underground and the rabbit eventually emerges. Expectant foxes can seek a den, where newborn pups spend their first few simulated seconds.
-- **Foxes** hunt rabbits and drink at freshwater riverbanks or blue spring markers. Meals add weight, and enough excess weight slows travel. Boldness affects how far they search for prey.
+- **Foxes** hunt rabbits and drink at freshwater riverbanks or blue spring markers. Meals add weight, and enough excess weight slows travel. Boldness affects how far they search for prey. Foxes stalk before a short chase, and a receptive female will wait when a prospective mate is nearby. Females need sufficient body reserves to breed.
 - **Both species** have male and female animals with overlapping personality ranges and different mating thresholds. Well-fed, mature, receptive partners can mate. Gestation produces litters with a mix of parental traits. Each animal has a seeded individual lifespan, and starvation, dehydration, or predation can end a life earlier.
 
-The first populations start on one connected island. Lifetimes and seasons use compressed simulation time, with population caps of 140 rabbits and 22 foxes. A species can die out on a given seed.
+The first populations start on one connected island. Lifetimes and seasons use compressed simulation time, with population caps of 140 rabbits and 14 foxes. A species can die out on a given seed.
 
 ### Look below the surface
 

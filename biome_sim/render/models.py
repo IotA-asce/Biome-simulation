@@ -122,6 +122,7 @@ def animal_parts(
     y0 = ground + pose.rise
     moving = animal.next_cell is not None
     grazing = animal.action in (Action.EAT, Action.WATER)
+    stalking = animal.action == Action.STALK
     body = (0.68, 0.59, 0.48) if rabbit else (0.72, 0.24, 0.075)
     back = (0.50, 0.42, 0.32) if rabbit else (0.61, 0.18, 0.07)
     cream = (0.91, 0.85, 0.69)
@@ -135,6 +136,8 @@ def animal_parts(
 
     def world(x: float, y: float, z: float, *, rotate_body: bool = True) -> Vec3:
         if rotate_body:
+            if stalking:
+                y -= 0.12
             y, z = 0.52 + c * (y - 0.52) + s * z, -s * (y - 0.52) + c * z
         return (
             pose.x + size * (x * cy + z * sy),
@@ -258,7 +261,9 @@ def animal_parts(
     part("body", 0, 0.76, 0.30, 0.194, 0.31, 0.38, cream, 0.18)
     part("body", 0, 0.65, -0.91, 0.18, 0.44, 0.16, back, tail_pitch)
     part("body", 0, 0.52, -1.23, 0.14, 0.21, 0.13, cream, tail_pitch)
-    head_y, head_z = (0.43, 0.68) if grazing else (1.00, 0.52)
+    head_y, head_z = (
+        (0.43, 0.68) if grazing else (0.72, 0.64) if stalking else (1.00, 0.52)
+    )
     part("body", 0, head_y, head_z, 0.22, 0.22, 0.30, body, 0.16)
     part("cone", 0, head_y - 0.095, head_z + 0.25, 0.16, 0.24, 0.15, cream, -1.42)
     part("body", 0, head_y - 0.13, head_z + 0.476, 0.076, 0.058, 0.06, dark)
