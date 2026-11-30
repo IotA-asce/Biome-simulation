@@ -26,6 +26,14 @@ SEASON_LENGTH = 180.0
 BURROW_CAPACITY = 3
 FOX_BREEDING_WEIGHT = 1.03
 NEWBORN_SHELTER_SECONDS = 5.0
+THUMP_TICKS = round(1.875 / STEP)
+THUMP_COOLDOWN_TICKS = round(7.0 / STEP)
+THUMP_OFFSETS = tuple(
+    (dx, dz, abs(dx) + abs(dz))
+    for dx in range(-3, 4)
+    for dz in range(-3, 4)
+    if abs(dx) + abs(dz) <= 3
+)
 
 
 class CarrotStage(StrEnum):
@@ -175,6 +183,8 @@ class Animal:
     shelter_time: float = 0.0
     shelter_cooldown: float = 0.0
     mother_id: int | None = None
+    last_thump: int = -THUMP_COOLDOWN_TICKS
+    heard_thump: int = -THUMP_TICKS * 2
 
     @property
     def sheltered(self) -> bool:
@@ -234,6 +244,12 @@ class Animal:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class Thump:
+    threat: Cell
+    tick: int
+
+
 @dataclass(slots=True)
 class LifeStats:
     births: Counter[Species] = field(default_factory=Counter)
@@ -244,6 +260,8 @@ class LifeStats:
     burrow_visits: int = 0
     den_litters: int = 0
     burrow_litters: int = 0
+    thumps: int = 0
+    warnings_heard: int = 0
 
 
 class LifeSimulation:
@@ -275,6 +293,7 @@ class LifeSimulation:
             else None
         )
         self.stats = LifeStats()
+        self.thumps: dict[Cell, Thump] = {}
         self.history: deque[Observation] = deque(
             maxlen=HISTORY_SECONDS // SAMPLE_SECONDS + 1
         )
@@ -517,6 +536,9 @@ class LifeSimulation:
             occupants[animal.cell].append(animal)
             if animal.mate_traits is not None and animal.gestation <= 0:
                 due.append(animal)
+
+        if self.ticks % 4 == 0:
+            self._update_thumps(occupants, foxes)
 
         for animal in tuple(self.animals.values()):
             if (
@@ -891,10 +913,54 @@ class LifeSimulation:
             return True
         return False
 
+    def _update_thumps(
+        self, occupants: dict[Cell, list[Animal]], foxes: list[Animal]
+    ) -> None:
+        for cell, signal in tuple(self.thumps.items()):
+            if self.ticks >= signal.tick + THUMP_TICKS:
+                del self.thumps[cell]
+        for fox in foxes:
+            if fox.sheltered:
+                continue
+            x, z = fox.cell
+            for dx, dz, distance in THUMP_OFFSETS:
+                if distance > 3 - (fox.action == Action.STALK):
+                    continue
+                cell = x + dx, z + dz
+                for rabbit in occupants.get(cell, ()):
+                    if (
+                        rabbit.species != Species.RABBIT
+                        or rabbit.sheltered
+                        or rabbit.next_cell is not None
+                        or self.ticks < rabbit.last_thump + THUMP_COOLDOWN_TICKS
+                        or distance
+                        > 3
+                        - (rabbit.traits.boldness >= 0.60)
+                        - (fox.action == Action.STALK)
+                    ):
+                        continue
+                    if cell not in self.thumps or self.thumps[cell].tick < self.ticks:
+                        self.stats.thumps += 1
+                        self.thumps[cell] = Thump(fox.cell, self.ticks)
+                    rabbit.last_thump = self.ticks
+
+    def _heard_thump(self, animal: Animal) -> Thump | None:
+        x, z = animal.cell
+        earshot = 2 if animal.traits.boldness >= 0.52 else 3
+        latest = None
+        for (sx, sz), signal in self.thumps.items():
+            if (
+                0 < abs(x - sx) + abs(z - sz) <= earshot
+                and self.ticks < signal.tick + THUMP_TICKS
+                and (latest is None or signal.tick > latest.tick)
+            ):
+                latest = signal
+        return latest
+
     def _avoid_foxes(
         self, animal: Animal, occupants: dict[Cell, list[Animal]], foxes: list[Animal]
     ) -> bool:
-        if not foxes and animal.action != Action.SEEK_BURROW:
+        if not foxes and not self.thumps and animal.action != Action.SEEK_BURROW:
             return False
         cell = animal.cell
         neighbors = self.habitat.land[cell].neighbors
@@ -906,6 +972,21 @@ class LifeSimulation:
             and abs(cell[0] - fox.cell[0]) + abs(cell[1] - fox.cell[1])
             <= fear - (fox.action == Action.STALK)
         ]
+        if (
+            not threats
+            and self.thumps
+            and animal.hunger < 0.65
+            and animal.stamina > 0.25
+        ):
+            signal = self._heard_thump(animal)
+            if signal is not None and (
+                signal.tick == animal.heard_thump
+                or signal.tick - animal.heard_thump >= THUMP_TICKS * 2
+            ):
+                threats.append(signal.threat)
+                if signal.tick > animal.heard_thump:
+                    self.stats.warnings_heard += 1
+                    animal.heard_thump = signal.tick
         if not threats and animal.action != Action.SEEK_BURROW:
             return False
 

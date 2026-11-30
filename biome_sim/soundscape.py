@@ -14,12 +14,26 @@ from biome_sim.weather import daylight
 
 
 def pcm(sound: str, rate: int, channels: int) -> bytes:
-    durations = {"wind": 5.0, "rain": 4.0, "hive": 2.0, "footstep": 0.16, "frog": 0.61}
-    seed = {"wind": 201, "rain": 415, "hive": 331, "footstep": 42, "frog": 752}[sound]
+    durations = {
+        "wind": 5.0,
+        "rain": 4.0,
+        "hive": 2.0,
+        "footstep": 0.16,
+        "frog": 0.61,
+        "thump": 0.28,
+    }
+    seed = {
+        "wind": 201,
+        "rain": 415,
+        "hive": 331,
+        "footstep": 42,
+        "frog": 752,
+        "thump": 983,
+    }[sound]
     rng = Mulberry32(seed)
     samples: list[float] = []
     slow = fast = 0.0
-    fade = 0 if sound in ("footstep", "frog") else round(0.16 * rate)
+    fade = 0 if sound in ("footstep", "frog", "thump") else round(0.16 * rate)
     length = round(durations[sound] * rate)
     for index in range(length + fade):
         noise = 2 * rng.random() - 1
@@ -50,6 +64,14 @@ def pcm(sound: str, rate: int, channels: int) -> bytes:
                 )
                 * (1 - t * 0.46)
             )
+        elif sound == "thump":
+            hit = t if t < 0.11 else t - 0.11
+            fade_hit = min(1.0, hit * 560) * max(0.0, min(1.0, (0.16 - hit) * 50))
+            value = (
+                (0.43 * fast + 0.34 * sin(tau * (83 * hit - 79 * hit**2)))
+                * exp(-hit * 41)
+                * fade_hit
+            )
         else:
             value = (0.42 * fast + 0.26 * sin(tau * 96 * t)) * exp(-t * 35)
             value *= min(1.0, t * 480) * max(0.0, min(1.0, (0.16 - t) * 55))
@@ -72,6 +94,7 @@ class Soundscape:
         self.channels: dict[str, pygame.mixer.Channel] = {}
         self._previous: tuple[int, Cell, int] | None = None
         self._last_call: tuple[Cell, int] | None = None
+        self._last_thump_tick = -1
         if not enabled:
             return
         try:
@@ -80,7 +103,7 @@ class Soundscape:
             rate, sample_format, channels = pygame.mixer.get_init()
             if sample_format != -16:
                 return
-            for label in ("wind", "rain", "hive", "footstep", "frog"):
+            for label in ("wind", "rain", "hive", "footstep", "frog", "thump"):
                 self.sounds[label] = pygame.mixer.Sound(
                     buffer=pcm(label, rate, channels)
                 )
@@ -89,7 +112,7 @@ class Soundscape:
             for index, label in enumerate(self.sounds):
                 channel = pygame.mixer.Channel(index)
                 self.channels[label] = channel
-                if label not in ("footstep", "frog"):
+                if label not in ("footstep", "frog", "thump"):
                     channel.play(self.sounds[label], loops=-1)
                 channel.set_volume(0)
         except pygame.error:
@@ -140,6 +163,7 @@ class Soundscape:
                 )
         self.channels["hive"].set_volume(0.07 * proximity)
         self._frog_calls(sim, eye, speed)
+        self._rabbit_alarm(sim, eye, speed)
         animal = sim.animals.get(selected) if following and speed <= 4 else None
         if animal is None or animal.sheltered:
             self._previous = None
@@ -182,3 +206,25 @@ class Soundscape:
             self._last_call = now
             call.set_volume(0.25 * proximity)
             call.play(self.sounds["frog"])
+
+    def _rabbit_alarm(
+        self, sim: LifeSimulation, eye: tuple[float, float, float], speed: int
+    ) -> None:
+        if speed > 4 or eye[1] < 0:
+            return
+        if self._last_thump_tick > sim.ticks:
+            self._last_thump_tick = -1
+        nearest = (0.0, -1)
+        for cell, signal in sim.thumps.items():
+            if signal.tick <= self._last_thump_tick or sim.ticks - signal.tick > 5:
+                continue
+            x, z = sim.habitat.position(cell)
+            y = sim.habitat.land[cell].elevation
+            gain = 1 - hypot(x - eye[0], y - eye[1], z - eye[2]) / 16.0
+            nearest = max(nearest, (gain, signal.tick))
+        if nearest[0] > 0:
+            channel = self.channels["thump"]
+            if not channel.get_busy():
+                self._last_thump_tick = nearest[1]
+                channel.set_volume(0.30 * nearest[0])
+                channel.play(self.sounds["thump"])

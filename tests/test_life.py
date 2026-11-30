@@ -354,3 +354,25 @@ def test_rabbit_mother_uses_a_burrow_as_a_nursery() -> None:
     fox.busy = 10
     advance(sim, 5)
     assert all(not animal.sheltered for animal in young)
+
+
+def test_rabbit_thump_warns_local_rabbits_and_does_not_relay() -> None:
+    from dataclasses import replace
+
+    sim = LifeSimulation(line_habitat(15), 31, populate=False)
+    fox = sim._add_animal(Species.FOX, Sex.MALE, (0, 0), adult=True)
+    witness = sim._add_animal(Species.RABBIT, Sex.FEMALE, (3, 0), adult=True)
+    warned = sim._add_animal(Species.RABBIT, Sex.MALE, (6, 0), adult=True)
+    distant = sim._add_animal(Species.RABBIT, Sex.FEMALE, (12, 0), adult=True)
+    witness.traits = replace(witness.traits, boldness=0.35)
+    warned.traits = replace(warned.traits, boldness=0.35)
+    fox.busy = witness.busy = distant.busy = 4
+    warned.busy = 0.5
+    advance(sim, 0.5)
+    assert sim.stats.thumps == sim.stats.warnings_heard == 1
+    assert warned.next_cell == (7, 0) and warned.action == Action.FLEE
+    assert distant.heard_thump < 0 and warned.last_thump < 0
+    assert set(sim.thumps) == {(3, 0)}
+    del sim.animals[fox.id]
+    advance(sim, 3)
+    assert not sim.thumps and sim.stats.thumps == 1

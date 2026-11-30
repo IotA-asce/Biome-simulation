@@ -8,7 +8,7 @@ import pygame
 
 from biome_sim.birds import Colony
 from biome_sim.habitat import Cell
-from biome_sim.life import CarrotStage, Death, LifeSimulation, Sex, Species
+from biome_sim.life import THUMP_TICKS, CarrotStage, Death, LifeSimulation, Sex, Species
 from biome_sim.pollination import Bloom
 from biome_sim.scenario import Scenario
 from biome_sim.weather import daylight
@@ -121,6 +121,13 @@ def _draw_overview(
             (225, 197, 235),
         ),
     ]
+    if sim.stats.thumps:
+        rows.append(
+            (
+                f"Rabbit alarm calls {sim.stats.thumps}  ·  Warnings heard {sim.stats.warnings_heard}",
+                muted,
+            )
+        )
     if sim.pools.basins:
         rows.append(
             (
@@ -222,6 +229,11 @@ def draw_life_hud(
         if not animal.adult and animal.mother_id is not None:
             mother_note = " · deceased" if animal.mother_id not in sim.animals else ""
             rows.append((f"Mother #{animal.mother_id}{mother_note}", muted))
+        if (
+            animal.species == Species.RABBIT
+            and sim.ticks < animal.heard_thump + THUMP_TICKS
+        ):
+            rows.append(("Heard a nearby alarm", (235, 203, 139)))
         if animal.sheltered:
             rows.append(
                 (f"Underground  ·  emerges in {animal.shelter_time:.0f}s", muted)
