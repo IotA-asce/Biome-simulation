@@ -1,10 +1,18 @@
-from math import pi
+from collections import defaultdict
+from math import dist, pi
 
 import pytest
 
 from biome_sim.habitat import Ground, Habitat
 from biome_sim.life import Action, LifeSimulation, Sex, Species
-from biome_sim.render.models import motion, paw_cycle
+from biome_sim.render.models import (
+    Motion,
+    animal_parts,
+    hop_phase,
+    motion,
+    paw_cycle,
+    solve_leg_joint,
+)
 from biome_sim.terrain.terrain import Terrain, TerrainParams
 
 
@@ -49,3 +57,40 @@ def test_fox_paw_stays_planted_in_world_space_until_swing() -> None:
     assert lift > 0.16
     stride_end, _ = paw_cycle(1.02, 0)
     assert stride_end == pytest.approx(paw_cycle(0, 0)[0])
+
+
+def test_hop_moves_mostly_in_the_air_and_settles_at_both_contacts() -> None:
+    assert hop_phase(0.15) == pytest.approx((0.05, 0.0))
+    assert hop_phase(0.50) == pytest.approx((0.50, 1.0))
+    assert hop_phase(0.85) == pytest.approx((0.95, 0.0))
+    assert hop_phase(1) == (1.0, 0.0)
+
+
+def test_fox_leg_joint_preserves_segment_lengths_and_bends_both_ways() -> None:
+    hip, paw = (0.0, 0.72, 0.0), (0.0, 0.08, 0.14)
+    bowed_back = solve_leg_joint(hip, paw, 0, 0.36, 0.38, -1)
+    bowed_forward = solve_leg_joint(hip, paw, 0, 0.36, 0.38, 1)
+    for joint in (bowed_back, bowed_forward):
+        assert dist(hip, joint) == pytest.approx(0.36)
+        assert dist(paw, joint) == pytest.approx(0.38)
+    assert bowed_back[2] < 0 < bowed_forward[2]
+    lowered = (0.0, -0.30, 0.15)
+    extended = solve_leg_joint(hip, lowered, 0, 0.36, 0.38, 1)
+    assert dist(hip, extended) + dist(extended, lowered) == pytest.approx(
+        dist(hip, lowered)
+    )
+
+
+def test_rabbit_paws_use_the_drawn_ground_at_each_contact_point() -> None:
+    terrain = Terrain(TerrainParams(seed=2026, grid=31))
+    sim = LifeSimulation(Habitat(2.2, 0, {}, frozenset()), 5, populate=False)
+    rabbit = sim._add_animal(Species.RABBIT, Sex.FEMALE, (0, 0), adult=True)
+    parts = defaultdict(list)
+    animal_parts(parts, rabbit, Motion(15, 0, 0.25, 0, 0, 0, 0.14), terrain, 0)
+    paws = [
+        part for part in parts["body"] if part.scale[1] == pytest.approx(0.11 * 0.85)
+    ]
+    assert len(paws) == 4
+    for part in paws:
+        x, y, z = part.position
+        assert y - part.scale[1] == pytest.approx(terrain.surface_height(x, z))

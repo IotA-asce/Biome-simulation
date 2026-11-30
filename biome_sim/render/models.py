@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from math import atan2, cos, hypot, pi, sin
+from math import atan2, cos, hypot, pi, sin, sqrt
 
 from biome_sim.core.prng import Mulberry32
-from biome_sim.life import Action, Animal, CarrotStage, LifeSimulation, Species
+from biome_sim.life import RULES, Action, Animal, CarrotStage, LifeSimulation, Species
 from biome_sim.render.mesh import Instance, Vec3
 from biome_sim.terrain.terrain import Terrain
 from biome_sim.vegetation.vegetation import VegetationField, VegKind
@@ -28,6 +28,39 @@ class Motion:
 
 def _ease(t: float) -> float:
     return t * t * (3 - 2 * t)
+
+
+def hop_phase(phase: float) -> tuple[float, float]:
+    """Return horizontal progress and unit lift through takeoff, flight and contact."""
+    takeoff, landing = 0.15, 0.85
+    if phase <= takeoff:
+        return 0.05 * _ease(phase / takeoff), 0.0
+    if phase >= landing:
+        return 0.95 + 0.05 * _ease((phase - landing) / (1 - landing)), 0.0
+    flight = (phase - takeoff) / (landing - takeoff)
+    return 0.05 + 0.90 * flight, 4 * flight * (1 - flight)
+
+
+def solve_leg_joint(
+    hip: Vec3, paw: Vec3, yaw: float, upper: float, lower: float, bend: int
+) -> Vec3:
+    """Solve an elbow or hock in the animal's fore-and-aft plane."""
+    sy, cy = sin(yaw), cos(yaw)
+    forward = (paw[0] - hip[0]) * sy + (paw[2] - hip[2]) * cy
+    vertical = paw[1] - hip[1]
+    span = hypot(forward, vertical)
+    if span < 1e-7:
+        return hip[0] + sy * upper * bend, hip[1], hip[2] + cy * upper * bend
+    extension = max(1.0, span / (upper + lower))
+    upper *= extension
+    lower *= extension
+    along = min(
+        upper, max(-upper, (span * span + upper * upper - lower * lower) / (2 * span))
+    )
+    offset = sqrt(max(0.0, upper * upper - along * along)) * bend
+    local_z = (forward * along - vertical * offset) / span
+    y = hip[1] + (vertical * along + forward * offset) / span
+    return hip[0] + sy * local_z, y, hip[2] + cy * local_z
 
 
 def motion(
@@ -52,21 +85,16 @@ def motion(
         distance += (phase - animal.progress) * sim.habitat.step
         offset = (next_yaw - last_yaw + pi) % (2 * pi) - pi
         yaw = last_yaw + offset * _ease(min(1.0, phase * 3.5))
+        grade = atan2(
+            terrain.surface_height(nx, nz) - terrain.surface_height(x, z), hypot(dx, dz)
+        )
         if animal.species == Species.RABBIT:
-            air = min(1.0, max(0.0, (phase - 0.15) / 0.72))
-            rise = (
-                4 * air * (1 - air) * (0.70 if animal.action == Action.FLEE else 0.49)
-            )
-            pitch = rise * (1 - 2 * air) * 0.85
-            phase_xz = _ease(phase)
+            phase_xz, air = hop_phase(phase)
+            sprint = animal.action in (Action.FLEE, Action.SEEK_BURROW)
+            rise = air * (0.70 if sprint else 0.49)
+            pitch = 0.32 * grade + rise * (1 - 2 * phase) * 1.15
         else:
-            pitch = (
-                atan2(
-                    terrain.surface_height(nx, nz) - terrain.surface_height(x, z),
-                    hypot(dx, dz),
-                )
-                * 0.45
-            )
+            pitch = grade * 0.45
             phase_xz = phase
         x += dx * phase_xz
         z += dz * phase_xz
@@ -86,7 +114,7 @@ def paw_cycle(distance: float, offset: float) -> tuple[float, float]:
 def animal_parts(
     parts: Parts, animal: Animal, pose: Motion, terrain: Terrain, time: float
 ) -> None:
-    adult_size = 1.0 if animal.adult else 0.60 + min(0.35, animal.age * 0.012)
+    adult_size = 0.60 + 0.40 * min(1.0, animal.age / RULES[animal.species].adult_age)
     rabbit = animal.species == Species.RABBIT
     size = adult_size * (0.85 if rabbit else 1.22)
     horizontal_swell = 1.0 + (0.55 * max(0, animal.weight - 1.0) if not rabbit else 0.0)
@@ -136,11 +164,32 @@ def animal_parts(
             )
         )
 
+    def paw_position(x: float, z: float, height: float, lift: float = 0) -> Vec3:
+        px, _, pz = world(x, 0, z, rotate_body=False)
+        return px, terrain.surface_height(px, pz) + height * size + lift, pz
+
+    def leg_segment(start: Vec3, end: Vec3, width: float, color: Vec3) -> None:
+        x, y, z = (b - a for a, b in zip(start, end))
+        midpoint = tuple((a + b) * 0.5 for a, b in zip(start, end))
+        limb_pitch = atan2(-(x * sy + z * cy), y)
+        radius = width * size
+        length = hypot(x, y, z) * 0.5 + radius * 0.45
+        parts["body"].append(
+            Instance(
+                midpoint,
+                (radius, length, radius),
+                color,
+                pose.yaw,
+                limb_pitch,
+                animal.id,
+            )
+        )
+
     if rabbit:
         tuck = pose.rise * 0.24
         crouch = 0.058 * (1.0 - min(1.0, pose.rise * 4)) if moving else 0.0
         part("body", 0, 0.50 - crouch, -0.18, 0.38, 0.40 + crouch, 0.52, back)
-        part("body", 0, 0.48 - crouch, 0.15, 0.30, 0.32, 0.53, body)
+        part("body", 0, 0.48 - crouch, 0.15, 0.30, 0.32, 0.53 + pose.rise * 0.10, body)
         part("body", 0, 0.54, -0.68, 0.18, 0.17, 0.17, cream)
         head_y = 0.46 if grazing else 0.74 - crouch
         head_z = 0.64 if grazing else 0.43
@@ -183,26 +232,24 @@ def animal_parts(
             part(
                 "body", side * 0.228, 0.235 + tuck, -0.29, 0.19, 0.23, 0.30, back, -0.3
             )
-            part(
-                "body",
-                side * 0.20,
-                0.09 + tuck,
-                -0.27 - 0.18 * pose.rise,
-                0.13,
-                0.11,
-                0.25,
-                body,
-            )
-            part(
-                "body",
-                side * 0.17,
-                0.10 + tuck,
-                0.40 + 0.18 * pose.rise,
-                0.09,
-                0.11,
-                0.17,
-                cream,
-            )
+            front_reach = 0.40 + 0.26 * pose.rise * (2 * pose.phase - 1)
+            for paw_x, paw_z, paw_scale, color in (
+                (side * 0.20, -0.27 - 0.18 * pose.rise, (0.13, 0.11, 0.25), body),
+                (side * 0.17, front_reach, (0.09, 0.11, 0.17), cream),
+            ):
+                ankle = paw_position(
+                    paw_x, paw_z, paw_scale[1], pose.rise + size * tuck
+                )
+                parts["body"].append(
+                    Instance(
+                        ankle,
+                        tuple(axis * size for axis in paw_scale),
+                        color,
+                        pose.yaw,
+                        0,
+                        animal.id,
+                    )
+                )
         part("body", 0, head_y - 0.085, head_z + 0.282, 0.073, 0.048, 0.052, dark)
         return
 
@@ -256,31 +303,16 @@ def animal_parts(
             )
             paw_z = (0.45 if front else -0.48) + shift
             leg_x = side * (0.163 if front else 0.196 * horizontal_swell)
-            paw_x, _, paw_world_z = world(leg_x, 0, paw_z, rotate_body=False)
-            paw_y = terrain.surface_height(paw_x, paw_world_z) + size * (0.076 + lift)
-            hip_x, hip_y, hip_z = world(leg_x, 0.61, 0.40 if front else -0.44)
-            midway = (
-                (paw_x + hip_x) / 2,
-                (paw_y + hip_y) / 2,
-                (paw_world_z + hip_z) / 2,
+            paw = paw_position(leg_x, paw_z, 0.073, lift * size)
+            hip = world(leg_x, 0.61, 0.40 if front else -0.44)
+            joint = solve_leg_joint(
+                hip, paw, pose.yaw, size * 0.34, size * 0.34, -1 if front else 1
             )
-            leg_length = hypot(hip_x - paw_x, hip_z - paw_world_z, hip_y - paw_y)
-            leg_pitch = atan2(
-                -((hip_x - paw_x) * sy + (hip_z - paw_world_z) * cy), hip_y - paw_y
-            )
+            leg_segment(joint, hip, 0.092 if front else 0.12, back)
+            leg_segment(paw, joint, 0.063, body)
             parts["body"].append(
                 Instance(
-                    midway,
-                    (size * 0.085, leg_length * 0.57, size * 0.098),
-                    back,
-                    pose.yaw,
-                    leg_pitch,
-                    animal.id,
-                )
-            )
-            parts["body"].append(
-                Instance(
-                    (paw_x, paw_y, paw_world_z),
+                    paw,
                     (size * 0.085, size * 0.073, size * 0.14),
                     dark,
                     pose.yaw,
