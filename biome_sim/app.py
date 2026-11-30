@@ -15,6 +15,7 @@ from biome_sim.render.life import draw_life_hud
 from biome_sim.render.models import motion
 from biome_sim.render.overview import Overview, map_region, world_position
 from biome_sim.render.scene import Scene
+from biome_sim.soundscape import Soundscape
 from biome_sim.vegetation.vegetation import VegetationField
 
 
@@ -46,6 +47,7 @@ def _run(initial_seed: int | None, *, hidden: bool, initial_tick: int) -> None:
     ctx = _create_window(hidden)
     pygame.display.set_caption("Biome Simulation")
     scene = Scene(ctx)
+    audio = Soundscape(enabled=not hidden)
     font = pygame.font.SysFont(None, 19)
     seed = _random_seed() if initial_seed is None else initial_seed & 0xFFFFFFFF
     terrain, life = build_world(seed)
@@ -152,6 +154,8 @@ def _run(initial_seed: int | None, *, hidden: bool, initial_tick: int) -> None:
                     cam.target = x, terrain.surface_height(x, z) + 0.85, z
                     cam.distance, cam.pitch = 10.0, 0.42
                     selected, following = None, False
+                elif key == pygame.K_n:
+                    audio.toggle()
                 elif key == pygame.K_h:
                     history_visible = not history_visible
                     if history_visible:
@@ -278,5 +282,13 @@ def _run(initial_seed: int | None, *, hidden: bool, initial_tick: int) -> None:
             if overview is None:
                 overview = Overview(terrain)
             overview.draw(hud, font, life, cam.target, selected, elapsed)
+        audio.update(
+            life,
+            cam.position(),
+            selected,
+            following=following,
+            paused=paused,
+            speed=speed,
+        )
         scene.present(hud)
         pygame.display.flip()

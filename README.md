@@ -22,6 +22,7 @@ Omit `--seed` to generate a new world at launch. A seed reproduces the terrain, 
 | `W` / `A` / `S` / `D` | Pan the camera. Hold `Shift` to move faster |
 | `Home` | Return to the habitat overview |
 | `M` | Open the map. Click a point to move the camera there |
+| `N` | Mute or resume the soundscape |
 | Mouse wheel | Zoom |
 | Click an animal or press `Tab` | Inspect needs, traits, age, and current behavior |
 | `F` | Follow the selected animal or return to the habitat if none is selected |
@@ -46,7 +47,7 @@ Open the viewer paused at a precise point in a seeded run, or report the same st
 
 ## 3D view
 
-The 3D renderer uses shared depth for terrain, plants, and wildlife. The sky and water move with simulated time, and the sun casts shadows across the island. Clouds move with the weather, foliage sways in gusts, and rain darkens the ground. The night sky has stars and a moon. The 3D image uses anti-aliasing while HUD text stays sharp. Use `Tab` and `F` to watch a rabbit push off and land on uneven ground, or follow a fox as its legs bend around planted paws. `P` adjusts the 3D scene resolution while keeping the inspector sharp.
+The 3D renderer uses shared depth for terrain, plants, and wildlife. The sky and water move with simulated time, and the sun casts shadows across the island. Clouds move with the weather, foliage sways in gusts, and rain darkens the ground. The night sky has stars and a moon. The 3D image uses anti-aliasing while HUD text stays sharp. Wind and rain have a soundscape, active hives buzz nearby, and animal footfalls are audible when following at 1× or 4× speed. Use `Tab` and `F` to watch a rabbit push off and land on uneven ground, or follow a fox as its legs bend around planted paws. `P` adjusts the 3D scene resolution while keeping the inspector sharp.
 
 ## Ecosystem
 

@@ -157,7 +157,7 @@ def draw_life_hud(
         _panel(screen, font, rows, right=True)
 
     controls = (
-        "Space pause  ·  1/2/3 speed  ·  . step  ·  Click/Tab inspect  ·  F follow  ·  B hives  ·  H history  ·  M map  ·  R new seed",
+        "Space pause  ·  1/2/3 speed  ·  . step  ·  Click/Tab inspect  ·  F follow  ·  B hives  ·  H history  ·  M map  ·  N sound  ·  R new seed",
         "Drag/Arrows orbit  ·  WASD pan  ·  Home overview  ·  Wheel zoom  ·  V vegetation  ·  U underwater  ·  G wireframe  ·  P render scale",
     )
     for i, label in enumerate(controls):
