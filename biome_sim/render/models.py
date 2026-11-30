@@ -10,6 +10,7 @@ from biome_sim.core.prng import Mulberry32
 from biome_sim.life import RULES, Action, Animal, CarrotStage, LifeSimulation, Species
 from biome_sim.render.meadow import draw_meadow_models
 from biome_sim.render.mesh import Instance, Vec3
+from biome_sim.render.ocean import draw_fish_models
 from biome_sim.terrain.terrain import Terrain
 from biome_sim.vegetation.vegetation import VegetationField, VegKind
 
@@ -328,7 +329,9 @@ def animal_parts(
             )
 
 
-def life_geometry(sim: LifeSimulation, terrain: Terrain, elapsed: float) -> Parts:
+def life_geometry(
+    sim: LifeSimulation, terrain: Terrain, elapsed: float, *, underwater: bool = True
+) -> Parts:
     parts: Parts = defaultdict(list)
     for cell, patch in sim.plants.items():
         if patch.stage == CarrotStage.SEED:
@@ -407,6 +410,8 @@ def life_geometry(sim: LifeSimulation, terrain: Terrain, elapsed: float) -> Part
         pose = motion(sim, animal, terrain, elapsed)
         animal_parts(parts, animal, pose, terrain, sim.time + elapsed)
     draw_meadow_models(parts, sim.pollination, terrain, sim.time + elapsed, elapsed)
+    if underwater and sim.aquatic is not None:
+        draw_fish_models(parts, sim.aquatic, sim.time + elapsed, elapsed)
     return parts
 
 

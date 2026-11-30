@@ -8,11 +8,13 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from math import hypot, sin, tau
 
+from biome_sim.aquatic import AquaticLife
 from biome_sim.core.prng import Mulberry32
 from biome_sim.habitat import Cell, Habitat
 from biome_sim.nutrients import CarrionCycle
 from biome_sim.observations import HISTORY_SECONDS, SAMPLE_SECONDS, Observation
 from biome_sim.pollination import Pollination
+from biome_sim.terrain.terrain import Terrain
 from biome_sim.weather import Weather, daylight
 
 STEP = 0.125  # Simulated seconds per tick.
@@ -241,7 +243,14 @@ class LifeStats:
 
 
 class LifeSimulation:
-    def __init__(self, habitat: Habitat, seed: int, *, populate: bool = True):
+    def __init__(
+        self,
+        habitat: Habitat,
+        seed: int,
+        *,
+        populate: bool = True,
+        terrain: Terrain | None = None,
+    ):
         self.habitat = habitat
         self.rng = Mulberry32(seed ^ 0x4C494645)
         self.weather = Weather(seed)
@@ -249,6 +258,9 @@ class LifeSimulation:
         self.animals: dict[int, Animal] = {}
         self.plants: dict[Cell, CarrotPatch] = {}
         self.carrion = CarrionCycle(habitat)
+        self.aquatic = (
+            AquaticLife(terrain, seed) if terrain is not None and populate else None
+        )
         self.stats = LifeStats()
         self.history: deque[Observation] = deque(
             maxlen=HISTORY_SECONDS // SAMPLE_SECONDS + 1
@@ -443,9 +455,10 @@ class LifeSimulation:
             ):
                 self.stats.carrots_rotted += 1
 
-        self.pollination.step(
-            STEP, warmth, moisture_offset, self.weather.rain, daylight(self.time)
-        )
+        light = daylight(self.time)
+        self.pollination.step(STEP, warmth, moisture_offset, self.weather.rain, light)
+        if self.aquatic is not None:
+            self.aquatic.step(STEP, self.time, light, warmth)
         population: Counter[Species] = Counter()
         occupants: dict[Cell, list[Animal]] = defaultdict(list)
         due: list[Animal] = []

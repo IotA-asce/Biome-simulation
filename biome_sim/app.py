@@ -71,6 +71,7 @@ def _run(initial_seed: int | None, *, hidden: bool, initial_tick: int) -> None:
     cam = OrbitCamera(yaw=0.9, pitch=0.65, distance=115.0, fov_deg=56.0, near=0.12)
 
     def center() -> None:
+        cam.pitch = 0.65
         if life.focus is None:
             cam.target, cam.distance = (0.0, 0.0, 0.0), 155.0
         else:
@@ -87,6 +88,8 @@ def _run(initial_seed: int | None, *, hidden: bool, initial_tick: int) -> None:
     overview: Overview | None = None
     selected: int | None = None
     hive_cursor = -1
+    school_cursor = -1
+    tracked_school: int | None = None
     elapsed = 0.0
     speed = 1
     speeds = {pygame.K_1: 1, pygame.K_2: 4, pygame.K_3: 12}
@@ -111,10 +114,13 @@ def _run(initial_seed: int | None, *, hidden: bool, initial_tick: int) -> None:
                     seed = _random_seed()
                     terrain.regenerate(seed)
                     vegetation.regenerate(terrain)
-                    life = LifeSimulation(Habitat.from_terrain(terrain), seed)
+                    life = LifeSimulation(
+                        Habitat.from_terrain(terrain), seed, terrain=terrain
+                    )
                     scene.load_world(terrain, vegetation, life)
                     selected, following, elapsed = None, False, 0.0
-                    hive_cursor = -1
+                    hive_cursor = school_cursor = -1
+                    tracked_school = None
                     overview = None
                     pick = None
                     center()
@@ -132,6 +138,7 @@ def _run(initial_seed: int | None, *, hidden: bool, initial_tick: int) -> None:
                     index = ids.index(selected) + 1 if selected in life.animals else 0
                     selected = ids[index % len(ids)]
                 elif key == pygame.K_f:
+                    tracked_school = None
                     if selected in life.animals:
                         following = not following
                         if following:
@@ -148,12 +155,27 @@ def _run(initial_seed: int | None, *, hidden: bool, initial_tick: int) -> None:
                     else:
                         center()
                 elif key == pygame.K_b and life.pollination.hives:
+                    tracked_school = None
                     hives = sorted(life.pollination.hives)
                     hive_cursor = (hive_cursor + 1) % len(hives)
                     x, z = life.habitat.position(hives[hive_cursor])
                     cam.target = x, terrain.surface_height(x, z) + 0.85, z
                     cam.distance, cam.pitch = 10.0, 0.42
                     selected, following = None, False
+                elif (
+                    key == pygame.K_j
+                    and life.aquatic is not None
+                    and life.aquatic.schools
+                ):
+                    schools = life.aquatic.schools
+                    active = [
+                        index for index, school in enumerate(schools) if school.fish
+                    ] or list(range(len(schools)))
+                    school_cursor = (school_cursor + 1) % len(active)
+                    tracked_school = active[school_cursor]
+                    cam.target = schools[tracked_school].center()
+                    cam.distance, cam.pitch = 9.5, 0.12
+                    selected, following, underwater = None, False, True
                 elif key == pygame.K_n:
                     audio.toggle()
                 elif key == pygame.K_h:
@@ -166,11 +188,15 @@ def _run(initial_seed: int | None, *, hidden: bool, initial_tick: int) -> None:
                         history_visible = False
                 elif key == pygame.K_HOME:
                     following = False
+                    tracked_school = None
                     center()
                 elif key == pygame.K_g:
                     wireframe = not wireframe
                 elif key == pygame.K_u:
                     underwater = not underwater
+                    if not underwater and tracked_school is not None:
+                        tracked_school = None
+                        center()
                 elif key == pygame.K_v:
                     vegetation_visible = not vegetation_visible
                 elif key == pygame.K_p:
@@ -208,6 +234,7 @@ def _run(initial_seed: int | None, *, hidden: bool, initial_tick: int) -> None:
                             )
                             cam.distance, cam.pitch = 36.0, 0.56
                             selected, following = None, False
+                            tracked_school = None
                     else:
                         pick = event.pos
                 pressed_at = None
@@ -227,6 +254,7 @@ def _run(initial_seed: int | None, *, hidden: bool, initial_tick: int) -> None:
         forward = keys[pygame.K_w] - keys[pygame.K_s]
         if side or forward:
             following = False
+            tracked_school = None
             pace = min(95.0, max(11.0, cam.distance * 0.62))
             if keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT]:
                 pace *= 1.8
@@ -250,6 +278,10 @@ def _run(initial_seed: int | None, *, hidden: bool, initial_tick: int) -> None:
             pose = motion(life, animal, terrain, elapsed)
             target = pose.x, terrain.surface_height(pose.x, pose.z) + 0.9, pose.z
             blend = 1 - exp(-frame_seconds * 9)
+            cam.target = tuple(a + (b - a) * blend for a, b in zip(cam.target, target))
+        if tracked_school is not None and life.aquatic is not None:
+            target = life.aquatic.schools[tracked_school].center()
+            blend = 1 - exp(-frame_seconds * 5)
             cam.target = tuple(a + (b - a) * blend for a, b in zip(cam.target, target))
         window = pygame.display.get_window_size()
         if min(window) < 2:

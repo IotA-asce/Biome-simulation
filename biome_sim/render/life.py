@@ -40,7 +40,7 @@ def _panel(
         panel,
         (
             screen.get_width() - width - 12 if align_right else 12,
-            12 if align_right or not right else 192,
+            12 if align_right or not right else 212,
         ),
     )
 
@@ -72,41 +72,46 @@ def draw_life_hud(
     )
     meadow = sim.pollination
     blooms = sum(flower.stage == Bloom.OPEN for flower in meadow.flowers.values())
-    _panel(
-        screen,
-        font,
-        [
-            (clock, ink),
+    rows = [
+        (clock, ink),
+        (
+            f"{sim.weather.condition.title()}  ·  {time_of_day}  ·  Soil moisture {100 * sim.weather.moisture_delta:+.0f} points",
+            WATER_COLOR,
+        ),
+        (
+            f"Carrots  {stages[CarrotStage.RIPE]} ripe  /  {stages[CarrotStage.GROWING]} growing  /  {stages[CarrotStage.ROTTEN]} rotten",
+            CARROT_COLORS[CarrotStage.RIPE],
+        ),
+        (
+            f"Rabbits  {population[Species.RABBIT, Sex.FEMALE]} F  /  {population[Species.RABBIT, Sex.MALE]} M  ·  {sim.stats.births[Species.RABBIT]} born",
+            RABBIT_COLOR,
+        ),
+        (
+            f"Foxes      {population[Species.FOX, Sex.FEMALE]} F  /  {population[Species.FOX, Sex.MALE]} M  ·  {sim.stats.births[Species.FOX]} born",
+            FOX_COLOR,
+        ),
+        (
+            f"Carrots eaten {sim.stats.carrots_eaten}  ·  Hunts {hunts}  ·  Scavenged {sim.carrion.scavenged}  ·  Drinks {sim.stats.drinks}  ·  Deaths {dead}",
+            muted,
+        ),
+        (
+            f"Burrow visits {sim.stats.burrow_visits}  ·  Litters {sim.stats.burrow_litters} burrow / {sim.stats.den_litters} den",
+            muted,
+        ),
+        (
+            f"Wildflowers {blooms} open  ·  Bees {len(meadow.workers)}  ·  Pollinations {meadow.transfers}",
+            (225, 197, 235),
+        ),
+    ]
+    if sim.aquatic is not None:
+        fish = sum(len(group.fish) for group in sim.aquatic.schools)
+        rows.append(
             (
-                f"{sim.weather.condition.title()}  ·  {time_of_day}  ·  Soil moisture {100 * sim.weather.moisture_delta:+.0f} points",
+                f"Coastal fish {fish}  ·  Schools {len(sim.aquatic.schools)}  ·  Spawned {sim.aquatic.births}",
                 WATER_COLOR,
-            ),
-            (
-                f"Carrots  {stages[CarrotStage.RIPE]} ripe  /  {stages[CarrotStage.GROWING]} growing  /  {stages[CarrotStage.ROTTEN]} rotten",
-                CARROT_COLORS[CarrotStage.RIPE],
-            ),
-            (
-                f"Rabbits  {population[Species.RABBIT, Sex.FEMALE]} F  /  {population[Species.RABBIT, Sex.MALE]} M  ·  {sim.stats.births[Species.RABBIT]} born",
-                RABBIT_COLOR,
-            ),
-            (
-                f"Foxes      {population[Species.FOX, Sex.FEMALE]} F  /  {population[Species.FOX, Sex.MALE]} M  ·  {sim.stats.births[Species.FOX]} born",
-                FOX_COLOR,
-            ),
-            (
-                f"Carrots eaten {sim.stats.carrots_eaten}  ·  Hunts {hunts}  ·  Scavenged {sim.carrion.scavenged}  ·  Drinks {sim.stats.drinks}  ·  Deaths {dead}",
-                muted,
-            ),
-            (
-                f"Burrow visits {sim.stats.burrow_visits}  ·  Litters {sim.stats.burrow_litters} burrow / {sim.stats.den_litters} den",
-                muted,
-            ),
-            (
-                f"Wildflowers {blooms} open  ·  Bees {len(meadow.workers)}  ·  Pollinations {meadow.transfers}",
-                (225, 197, 235),
-            ),
-        ],
-    )
+            )
+        )
+    _panel(screen, font, rows)
     animal = sim.animals.get(selected) if selected is not None else None
     if animal is not None:
         traits = animal.traits
@@ -157,7 +162,7 @@ def draw_life_hud(
         _panel(screen, font, rows, right=True)
 
     controls = (
-        "Space pause  ·  1/2/3 speed  ·  . step  ·  Click/Tab inspect  ·  F follow  ·  B hives  ·  H history  ·  M map  ·  N sound  ·  R new seed",
+        "Space pause  ·  1/2/3 speed  ·  . step  ·  Click/Tab inspect  ·  F follow  ·  B hives  ·  J dive  ·  H history  ·  M map  ·  N sound  ·  R new seed",
         "Drag/Arrows orbit  ·  WASD pan  ·  Home overview  ·  Wheel zoom  ·  V vegetation  ·  U underwater  ·  G wireframe  ·  P render scale",
     )
     for i, label in enumerate(controls):

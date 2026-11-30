@@ -27,7 +27,9 @@ def ticks_at(seconds: str) -> int:
 
 def build_world(seed: int) -> tuple[Terrain, LifeSimulation]:
     terrain = Terrain(TerrainParams(seed=seed & 0xFFFFFFFF))
-    return terrain, LifeSimulation(Habitat.from_terrain(terrain), terrain.params.seed)
+    return terrain, LifeSimulation(
+        Habitat.from_terrain(terrain), terrain.params.seed, terrain=terrain
+    )
 
 
 def advance_to(
@@ -48,6 +50,7 @@ def report(sim: LifeSimulation, seed: int) -> dict[str, object]:
     animals = Counter((a.species, a.sex) for a in sim.animals.values())
     carrots = Counter(p.stage for p in sim.plants.values())
     flowers = Counter(p.stage for p in sim.pollination.flowers.values())
+    aquatic = sim.aquatic
     return {
         "schema_version": 1,
         "seed": seed & 0xFFFFFFFF,
@@ -87,6 +90,15 @@ def report(sim: LifeSimulation, seed: int) -> dict[str, object]:
         "weather": {
             "condition": sim.weather.condition,
             "soil_moisture_delta": sim.weather.moisture_delta,
+        },
+        "aquatic": {
+            "schools": len(aquatic.schools) if aquatic else 0,
+            "fish": sum(len(school.fish) for school in aquatic.schools)
+            if aquatic
+            else 0,
+            "births": aquatic.births if aquatic else 0,
+            "deaths": aquatic.deaths if aquatic else 0,
+            "algae_meals": aquatic.meals if aquatic else 0,
         },
         "pollination": {
             "flowers_open": flowers[Bloom.OPEN],

@@ -32,7 +32,8 @@ Omit `--seed` to generate a new world at launch. A seed reproduces the terrain, 
 | `H` | Show or hide recent population and weather history |
 | `R` | Generate a new seeded ecosystem |
 | `V` / `G` | Toggle decorative vegetation / wireframe |
-| `U` | Switch between surface and underwater views |
+| `U` | Toggle the translucent underwater view |
+| `J` | Dive to and follow the next coastal fish school |
 | `P` | Cycle render scale |
 | `Esc` | Quit |
 
@@ -53,6 +54,7 @@ The 3D renderer uses shared depth for terrain, plants, and wildlife. The sky and
 
 Press `H` to chart living rabbits and foxes, ripe carrots, and rainfall over the last twelve simulated minutes. The sample interval is two simulated seconds.
 
+- **Coastal fish** school in three dimensions around renewable algae beds. Nearby fish align, stay together, and keep some space between them. Depth limits keep them between the surface and seabed. Adults can spawn when the feeding ground has reserves.
 - **Wildflowers and bees** support each other. In warm, bright weather, workers carry pollen between flowers and bring nectar home. Pollinated blooms can seed nearby soil, and stocked hives can hatch workers. Bees return to shelter in rain or darkness.
 - **Weather** alternates between clear periods, rain, and dry spells. Soil stays wetter for a time after rain ends. Wet and dry periods change which carrot patches can grow, and dry spells make foxes thirstier.
 - **Carrots** grow in fertile patches where elevation, slope, and soil moisture are suitable. Seasonal warmth and moisture control germination and growth. Green shoots mature into orange carrots, which stay edible for 34 simulated seconds before turning brown and rotting. Harvested and rotted patches can grow again from their seed banks.
@@ -66,9 +68,9 @@ The first populations start on one connected island. Lifetimes and seasons use c
 
 ### Look below the surface
 
-![Underwater view of the same generated terrain with shallow seabed vegetation](docs/assets/underwater.png)
+![In-engine dive view following a fish school above the seabed](docs/assets/coastal-school.jpg)
 
-This screenshot shows the original underwater view. The current renderer draws the seabed, kelp, and translucent water in 3D.
+Press `J` to follow a school below the surface. The submerged view shows fish, algae, kelp, and moving light on the seabed.
 
 ## Development
 

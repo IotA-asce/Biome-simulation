@@ -104,8 +104,11 @@ class Soundscape:
             self._previous = None
             return
         rain = sim.weather.rain
-        self.channels["wind"].set_volume(0.045 + 0.085 * rain + 0.04 * sim.weather.dry)
-        self.channels["rain"].set_volume(0.22 * rain)
+        above_water = 1.0 if eye[1] >= 0 else 0.18
+        self.channels["wind"].set_volume(
+            above_water * (0.045 + 0.085 * rain + 0.04 * sim.weather.dry)
+        )
+        self.channels["rain"].set_volume(above_water * 0.22 * rain)
         workable = daylight(sim.time) >= 0.25 and rain < 0.33
         proximity = 0.0
         if workable:

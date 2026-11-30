@@ -242,6 +242,7 @@ class Scene:
         self.sky["cloud_time"].value = time
         self.sky["daylight_level"].value = sun_level
         self.sky["rain_strength"].value = weather.rain
+        self.sky["submerged"].value = frame.cam_pos[1] < -0.25
         self.program["daylight_level"].value = sun_level
         self.program["wind"].value = wind
         self.program["soil_shift"].value = weather.moisture_delta
@@ -290,7 +291,12 @@ class Scene:
         # All three render passes use identical geometry and the same interpolated pose.
         size = (max(1, round(window[0] * scale)), max(1, round(window[1] * scale)))
         self._allocate(size, window)
-        self._upload(self.dynamic, life_geometry(sim, terrain, elapsed))
+        self._upload(
+            self.dynamic,
+            life_geometry(
+                sim, terrain, elapsed, underwater=underwater or frame.cam_pos[1] < 0
+            ),
+        )
         self._camera(frame, sim.time + elapsed, sim.weather)
         self.program["selected_id"].value = selected or 0
         self.program["underwater"].value = underwater

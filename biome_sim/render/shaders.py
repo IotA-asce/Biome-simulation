@@ -164,6 +164,13 @@ void main() {
         lit += vec3(.34,.23,.08) * edge;
     }
     if (mode == 3) lit = mix(lit, vec3(.55,.76,.61), .45);
+    if (eye.y < -.25 && world.y < 0.0) {
+        float ripple = sin(world.x*1.21 + time*1.2 + sin(world.z*.86)) * sin(world.z*1.05 - time*.83);
+        lit += vec3(.07,.14,.15) * pow(max(0.0,ripple),3.0) * exp(world.y*.13) * sun_power;
+        float depth_fog = 1.0 - exp(-distance_to_eye*.042);
+        frag = vec4(mix(lit * vec3(.66,.94,1.10),vec3(.04,.20,.24),depth_fog),1.0);
+        return;
+    }
     frag = vec4(mix(lit, haze, fog), 1.0);
 }
 """
@@ -192,6 +199,7 @@ uniform float power;
 uniform float daylight_level;
 uniform float cloud_time;
 uniform float rain_strength;
+uniform bool submerged;
 out vec4 frag;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float layered_noise(vec2 p) {
@@ -203,6 +211,10 @@ float layered_noise(vec2 p) {
 void main() {
     vec2 screen = uv * 2.0 - 1.0;
     vec3 ray = normalize(forward + right * (screen.x / projection.x) + up * (screen.y / projection.y));
+    if (submerged) {
+        frag = vec4(mix(vec3(.029,.115,.147),vec3(.10,.33,.37),smoothstep(-.65,.54,ray.y)),1.0);
+        return;
+    }
     vec3 atmosphere = mix(haze,ceiling,smoothstep(-.10,.67,ray.y));
     float sun = max(0.0,dot(ray,sun_direction));
     float dusk = smoothstep(.13,.35,daylight_level) * (1.0 - smoothstep(.40,.70,daylight_level));
