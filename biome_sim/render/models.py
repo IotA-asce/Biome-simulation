@@ -30,6 +30,7 @@ class Motion:
     distance: float
     rise: float
     pitch: float
+    gait: float = 0.0
 
 
 def _ease(t: float) -> float:
@@ -104,17 +105,31 @@ def motion(
             phase_xz = phase
         x += dx * phase_xz
         z += dz * phase_xz
-    return Motion(x, z, yaw, phase, distance, rise, pitch)
+    gait = animal.fox_gait_at(elapsed) if animal.species == Species.FOX else 0.0
+    return Motion(x, z, yaw, phase, distance, rise, pitch, gait)
 
 
-def paw_cycle(distance: float, offset: float) -> tuple[float, float]:
+def paw_cycle(
+    distance: float, offset: float, stance: float = 0.62, lift: float = 0.21
+) -> tuple[float, float]:
     """Give a planted paw equal and opposite motion to the fox's moving body."""
     stride = 1.02
     phase = (distance / stride + offset) % 1.0
-    if phase < 0.62:
-        return stride * (0.31 - phase), 0.0
-    swing = (phase - 0.62) / 0.38
-    return stride * (0.62 * _ease(swing) - 0.31), 0.21 * sin(pi * swing)
+    middle = stance * 0.5
+    if phase < stance:
+        return stride * (middle - phase), 0.0
+    swing = (phase - stance) / (1 - stance)
+    return stride * (stance * _ease(swing) - middle), lift * sin(pi * swing)
+
+
+def fox_paw_cycle(
+    distance: float, side: int, front: bool, gait: float
+) -> tuple[float, float]:
+    stalk, chase = max(0.0, -gait), max(0.0, gait)
+    offset = (0.5 if side > 0 else 0.0) + (0.25 + 0.25 * chase if front else 0.0)
+    stance = 0.62 + 0.13 * stalk - 0.15 * chase
+    lift = 0.21 - 0.10 * stalk + 0.06 * chase
+    return paw_cycle(distance, offset, stance, lift)
 
 
 def animal_parts(
@@ -128,7 +143,10 @@ def animal_parts(
     y0 = ground + pose.rise
     moving = animal.next_cell is not None
     grazing = animal.action in (Action.EAT, Action.EAT_CARRION, Action.WATER)
-    stalking = animal.action == Action.STALK
+    stalk = max(0.0, -pose.gait)
+    if moving and not rabbit:
+        chase = max(0.0, pose.gait)
+        y0 += 0.065 * size * chase * sin(2 * pi * pose.distance / (1.02 * size)) ** 2
     body = (0.68, 0.59, 0.48) if rabbit else (0.72, 0.24, 0.075)
     back = (0.50, 0.42, 0.32) if rabbit else (0.61, 0.18, 0.07)
     cream = (0.91, 0.85, 0.69)
@@ -142,8 +160,7 @@ def animal_parts(
 
     def world(x: float, y: float, z: float, *, rotate_body: bool = True) -> Vec3:
         if rotate_body:
-            if stalking:
-                y -= 0.12
+            y -= 0.12 * stalk
             y, z = 0.52 + c * (y - 0.52) + s * z, -s * (y - 0.52) + c * z
         return (
             pose.x + size * (x * cy + z * sy),
@@ -268,7 +285,7 @@ def animal_parts(
     part("body", 0, 0.65, -0.91, 0.18, 0.44, 0.16, back, tail_pitch)
     part("body", 0, 0.52, -1.23, 0.14, 0.21, 0.13, cream, tail_pitch)
     head_y, head_z = (
-        (0.43, 0.68) if grazing else (0.72, 0.64) if stalking else (1.00, 0.52)
+        (0.43, 0.68) if grazing else (1.0 - 0.28 * stalk, 0.52 + 0.12 * stalk)
     )
     part("body", 0, head_y, head_z, 0.22, 0.22, 0.30, body, 0.16)
     part("cone", 0, head_y - 0.095, head_z + 0.25, 0.16, 0.24, 0.15, cream, -1.42)
@@ -308,7 +325,7 @@ def animal_parts(
         )
         for front in (False, True):
             shift, lift = (
-                paw_cycle(pose.distance / size, 0.5 if (side == 1) == front else 0.0)
+                fox_paw_cycle(pose.distance / size, side, front, pose.gait)
                 if moving
                 else (0.0, 0.0)
             )

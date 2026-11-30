@@ -185,6 +185,7 @@ class Animal:
     mother_id: int | None = None
     last_thump: int = -THUMP_COOLDOWN_TICKS
     heard_thump: int = -THUMP_TICKS * 2
+    gait_blend: float = 0.0
 
     @property
     def sheltered(self) -> bool:
@@ -220,6 +221,11 @@ class Animal:
             and self.thirst < 0.65
             and self.stamina > 0.34
         )
+
+    def fox_gait_at(self, elapsed: float) -> float:
+        target = float(self.action == Action.HUNT) - float(self.action == Action.STALK)
+        rate = max(0.0, elapsed) * 3
+        return self.gait_blend + max(-rate, min(rate, target - self.gait_blend))
 
     @property
     def travel_speed(self) -> float:
@@ -639,6 +645,7 @@ class LifeSimulation:
         if animal.thirst >= 1.0:
             return Death.THIRST
         if animal.species == Species.FOX:
+            animal.gait_blend = animal.fox_gait_at(STEP)
             loss = (
                 0.00115 + 0.0008 * animal.hunger + 0.00018 * moving
             ) * animal.traits.metabolism

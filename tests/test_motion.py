@@ -8,6 +8,7 @@ from biome_sim.life import Action, LifeSimulation, Sex, Species
 from biome_sim.render.models import (
     Motion,
     animal_parts,
+    fox_paw_cycle,
     hop_phase,
     motion,
     paw_cycle,
@@ -94,3 +95,27 @@ def test_rabbit_paws_use_the_drawn_ground_at_each_contact_point() -> None:
     for part in paws:
         x, y, z = part.position
         assert y - part.scale[1] == pytest.approx(terrain.surface_height(x, z))
+
+
+def test_fox_hunt_pairs_diagonal_paws_and_stalk_lifts_them_less() -> None:
+    for distance in (0.13, 0.53, 0.87):
+        assert fox_paw_cycle(distance, -1, False, 1.0) == pytest.approx(
+            fox_paw_cycle(distance, 1, True, 1.0)
+        )
+        assert fox_paw_cycle(distance, -1, False, 0.0) != fox_paw_cycle(
+            distance, 1, True, 0.0
+        )
+    assert (
+        fox_paw_cycle(0.87, -1, False, -1.0)[1] < fox_paw_cycle(0.87, -1, False, 1.0)[1]
+    )
+
+
+def test_fox_gait_blend_interpolates_within_a_simulation_tick() -> None:
+    sim = LifeSimulation(Habitat(2.2, 0, {}, frozenset()), 5, populate=False)
+    fox = sim._add_animal(Species.FOX, Sex.FEMALE, (0, 0), adult=True)
+    fox.action = Action.STALK
+    assert fox.fox_gait_at(0.125) == pytest.approx(-0.375)
+    fox.gait_blend = fox.fox_gait_at(0.125)
+    fox.action = Action.HUNT
+    assert fox.fox_gait_at(0.0) == pytest.approx(-0.375)
+    assert fox.fox_gait_at(0.06) == pytest.approx(-0.195)
