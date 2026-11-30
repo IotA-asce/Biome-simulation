@@ -12,11 +12,12 @@ from biome_sim.aquatic import AquaticLife
 from biome_sim.birds import CoastalBirds
 from biome_sim.core.prng import Mulberry32
 from biome_sim.habitat import Cell, Habitat
-from biome_sim.nutrients import CarrionCycle
+from biome_sim.nutrients import CarrionCycle, Remains
 from biome_sim.observations import HISTORY_SECONDS, SAMPLE_SECONDS, Observation
 from biome_sim.pollination import Bloom, Pollination
 from biome_sim.rainwater import RainPools
 from biome_sim.scenario import Scenario
+from biome_sim.shore import ShoreDrift
 from biome_sim.terrain.terrain import Terrain
 from biome_sim.wetlands import WetlandFrogs
 from biome_sim.weather import Condition, Weather, daylight
@@ -282,6 +283,7 @@ class LifeSimulation:
         self.animals: dict[int, Animal] = {}
         self.plants: dict[Cell, CarrotPatch] = {}
         self.carrion = CarrionCycle(habitat)
+        self.shore = ShoreDrift(terrain if populate else None, habitat, seed)
         self.pools = RainPools(habitat, terrain if populate else None)
         self.wetlands = WetlandFrogs(habitat, self.pools, seed)
         self.aquatic = (
@@ -519,6 +521,9 @@ class LifeSimulation:
         self.pollination.step(STEP, warmth, moisture_offset, self.weather.rain, light)
         if self.aquatic is not None:
             self.aquatic.step(STEP, self.time, light, warmth)
+            self.shore.step(
+                self.time, self.weather.rain, self.aquatic.losses, self.carrion
+            )
         if self.coastal is not None:
             self.coastal.step(STEP, self.time, light, self.weather.rain)
         population: Counter[Species] = Counter()
@@ -770,13 +775,28 @@ class LifeSimulation:
                     return None
 
             if self.carrion.remains:
-                remains = self._route(cell, 8, self.carrion.remains.__contains__)
-                if remains == cell and self.carrion.consume(cell):
-                    animal.hunger = max(0.0, animal.hunger - 0.32)
-                    animal.weight = min(1.70, animal.weight + 0.085)
-                    animal.action, animal.busy = Action.EAT_CARRION, 1.6
-                    return None
-                if remains is not None and remains != cell:
+
+                def nearby_remains(target: Cell) -> bool:
+                    portions = self.carrion.remains.get(target, ())
+                    return bool(portions) and (
+                        abs(cell[0] - target[0]) + abs(cell[1] - target[1]) <= 5
+                        or any(portion.source == Remains.RABBIT for portion in portions)
+                    )
+
+                remains = self._route(cell, 8, nearby_remains)
+                if remains == cell:
+                    source = self.carrion.consume(cell)
+                    if source is not None:
+                        fish = source == Remains.FISH
+                        animal.hunger = max(
+                            0.0, animal.hunger - (0.24 if fish else 0.32)
+                        )
+                        animal.weight = min(
+                            1.70, animal.weight + (0.055 if fish else 0.085)
+                        )
+                        animal.action, animal.busy = Action.EAT_CARRION, 1.6
+                        return None
+                elif remains is not None:
                     self._move(animal, remains, Action.SCAVENGE)
                     return None
 

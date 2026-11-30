@@ -53,6 +53,7 @@ class AquaticLife:
         self.deaths = 0
         self.meals = 0
         self.caught = 0
+        self.losses: list[Fish] = []
         self._next_id = 1
         step = max(1, terrain.params.grid // 38)
         points = [
@@ -114,19 +115,20 @@ class AquaticLife:
         self._next_id += 1
 
     def step(self, dt: float, time: float, light: float, warmth: float) -> None:
+        self.losses.clear()
         for index, school in enumerate(self.schools):
             school.algae = min(
                 1.0, school.algae + dt * (0.010 + 0.012 * light + 0.002 * warmth)
             )
             school.cooldown = max(0.0, school.cooldown - dt)
+            alive = []
             for fish in school.fish:
                 fish.age += dt
                 fish.hunger += dt * 0.0065
-            alive = [
-                fish
-                for fish in school.fish
-                if fish.age < fish.lifespan and fish.hunger < 1.0
-            ]
+                if fish.age < fish.lifespan and fish.hunger < 1.0:
+                    alive.append(fish)
+                else:
+                    self.losses.append(fish)
             self.deaths += len(school.fish) - len(alive)
             school.fish = alive
             if not alive:

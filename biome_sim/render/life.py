@@ -146,7 +146,7 @@ def _draw_overview(
         fish = sum(len(group.fish) for group in sim.aquatic.schools)
         rows.append(
             (
-                f"Coastal fish {fish}  ·  Schools {len(sim.aquatic.schools)}  ·  Spawned {sim.aquatic.births}",
+                f"Coastal fish {fish}  ·  Schools {len(sim.aquatic.schools)}  ·  Washed ashore {sim.carrion.fish_arrivals}",
                 WATER_COLOR,
             )
         )

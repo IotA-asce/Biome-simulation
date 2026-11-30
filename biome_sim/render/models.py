@@ -8,6 +8,7 @@ from math import atan2, cos, hypot, pi, sin, sqrt
 
 from biome_sim.core.prng import Mulberry32
 from biome_sim.life import RULES, Action, Animal, CarrotStage, LifeSimulation, Species
+from biome_sim.nutrients import Remains
 from biome_sim.render.frogs import draw_frogs
 from biome_sim.render.meadow import draw_meadow_models
 from biome_sim.render.mesh import Instance, Vec3
@@ -386,10 +387,26 @@ def life_geometry(
                     a,
                 )
             )
-    for cell in sim.carrion.remains:
+    for cell, portions in sim.carrion.remains.items():
         x, z = sim.habitat.position(cell)
         y = terrain.surface_height(x, z)
         yaw = cell[0] * 0.77 + cell[1] * 1.33
+        if portions[0].source == Remains.FISH:
+            parts["rock"].append(
+                Instance(
+                    (x, y + 0.065, z), (0.24, 0.075, 0.46), (0.51, 0.64, 0.67), yaw
+                )
+            )
+            tail_x, tail_z = x + sin(yaw) * 0.39, z + cos(yaw) * 0.39
+            parts["rock"].append(
+                Instance(
+                    (tail_x, terrain.surface_height(tail_x, tail_z) + 0.052, tail_z),
+                    (0.21, 0.05, 0.16),
+                    (0.28, 0.42, 0.46),
+                    yaw,
+                )
+            )
+            continue
         parts["rock"].append(
             Instance((x, y + 0.15, z), (0.29, 0.19, 0.49), (0.39, 0.31, 0.23), yaw)
         )

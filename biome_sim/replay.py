@@ -92,6 +92,8 @@ def report(sim: LifeSimulation, seed: int) -> dict[str, object]:
             ),
             "scavenged": sim.carrion.scavenged,
             "decomposed": sim.carrion.decomposed,
+            "fish_washed_up": sim.carrion.fish_arrivals,
+            "fish_scavenged": sim.carrion.fish_scavenged,
             "enriched_carrot_patches": len(sim.carrion.fertility),
         },
         "rabbit_alarms": {
