@@ -10,6 +10,7 @@ from biome_sim.core.prng import Mulberry32
 from biome_sim.habitat import Habitat
 from biome_sim.life import STEP, LifeSimulation
 from biome_sim.render.camera import OrbitCamera
+from biome_sim.render.history import draw_history
 from biome_sim.render.life import draw_life_hud
 from biome_sim.render.models import motion
 from biome_sim.render.scene import Scene
@@ -66,6 +67,7 @@ def _run(initial_seed: int | None, *, hidden: bool) -> None:
     center()
     paused = following = wireframe = underwater = False
     vegetation_visible = True
+    history_visible = False
     selected: int | None = None
     elapsed = 0.0
     speed = 1
@@ -124,6 +126,8 @@ def _run(initial_seed: int | None, *, hidden: bool) -> None:
                             )
                     else:
                         center()
+                elif key == pygame.K_h:
+                    history_visible = not history_visible
                 elif key == pygame.K_g:
                     wireframe = not wireframe
                 elif key == pygame.K_u:
@@ -190,5 +194,7 @@ def _run(initial_seed: int | None, *, hidden: bool) -> None:
         draw_life_hud(
             hud, font, life, seed, speed, paused, selected, following, clock.get_fps()
         )
+        if history_visible:
+            draw_history(hud, font, life.history)
         scene.present(hud)
         pygame.display.flip()

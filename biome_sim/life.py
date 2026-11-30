@@ -10,6 +10,7 @@ from math import hypot, sin, tau
 
 from biome_sim.core.prng import Mulberry32
 from biome_sim.habitat import Cell, Habitat
+from biome_sim.observations import HISTORY_SECONDS, SAMPLE_SECONDS, Observation
 from biome_sim.weather import Weather
 
 STEP = 0.125  # Simulated seconds per tick.
@@ -226,6 +227,9 @@ class LifeSimulation:
         self.animals: dict[int, Animal] = {}
         self.plants: dict[Cell, CarrotPatch] = {}
         self.stats = LifeStats()
+        self.history: deque[Observation] = deque(
+            maxlen=HISTORY_SECONDS // SAMPLE_SECONDS + 1
+        )
         self.focus: Cell | None = None
         self.burrows: set[Cell] = set()
         self.dens: set[Cell] = set()
@@ -234,6 +238,8 @@ class LifeSimulation:
         if populate:
             self._populate()
             self._place_shelters(seed)
+        founders = Counter(animal.species for animal in self.animals.values())
+        self._record_observation(founders)
 
     @property
     def time(self) -> float:
@@ -432,6 +438,22 @@ class LifeSimulation:
                 population[mother.species] += self._birth(
                     mother, population[mother.species]
                 )
+
+        if self.ticks % round(SAMPLE_SECONDS / STEP) == 0:
+            self._record_observation(population)
+
+    def _record_observation(self, population: Counter[Species]) -> None:
+        self.history.append(
+            Observation(
+                second=int(self.time),
+                rabbits=population[Species.RABBIT],
+                foxes=population[Species.FOX],
+                ripe_carrots=sum(
+                    plant.stage == CarrotStage.RIPE for plant in self.plants.values()
+                ),
+                rain=self.weather.rain,
+            )
+        )
 
     def _kill(self, animal: Animal, cause: Death) -> None:
         del self.animals[animal.id]

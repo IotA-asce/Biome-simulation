@@ -90,7 +90,7 @@ def draw_life_hud(
                 muted,
             ),
             (
-                f"{sim.stats.burrow_visits} burrow visits  ·  {sim.stats.den_litters} litters born at dens",
+                f"Burrow visits {sim.stats.burrow_visits}  ·  Den litters {sim.stats.den_litters}",
                 muted,
             ),
         ],
@@ -142,7 +142,7 @@ def draw_life_hud(
         _panel(screen, font, rows, right=True)
 
     controls = (
-        "Space pause  ·  1/2/3 speed  ·  . step  ·  Click/Tab inspect  ·  F follow  ·  R new seed",
+        "Space pause  ·  1/2/3 speed  ·  . step  ·  Click/Tab inspect  ·  F follow  ·  H history  ·  R new seed",
         "Drag/Arrows orbit  ·  Wheel zoom  ·  V vegetation  ·  U underwater  ·  G wireframe  ·  P render scale",
     )
     for i, label in enumerate(controls):

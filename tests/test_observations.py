@@ -1,0 +1,35 @@
+from biome_sim.habitat import Ground, Habitat
+from biome_sim.life import STEP, LifeSimulation, Sex, Species
+from biome_sim.observations import HISTORY_SECONDS, SAMPLE_SECONDS
+
+
+def test_history_changes_at_simulation_sample_boundaries() -> None:
+    cell = (0, 0)
+    sim = LifeSimulation(
+        Habitat(2.2, 0, {cell: Ground(2, 0.1, 0.52)}, frozenset()), 1, populate=False
+    )
+    assert len(sim.history) == 1 and sim.history[-1].second == 0
+    rabbit = sim._add_animal(Species.RABBIT, Sex.FEMALE, cell, adult=True)
+    rabbit.lifespan = rabbit.age + 3
+    interval = round(SAMPLE_SECONDS / STEP)
+    for _ in range(interval - 1):
+        sim.step()
+    assert len(sim.history) == 1
+    sim.step()
+    assert sim.history[-1].second == SAMPLE_SECONDS
+    assert sim.history[-1].rabbits == 1
+    for _ in range(interval):
+        sim.step()
+    assert sim.history[-1].second == 2 * SAMPLE_SECONDS
+    assert sim.history[-1].rabbits == 0
+
+
+def test_history_memory_is_bounded_and_world_starts_fresh() -> None:
+    habitat = Habitat(2.2, 0, {}, frozenset())
+    sim = LifeSimulation(habitat, 1, populate=False)
+    for _ in range(round((HISTORY_SECONDS + 3 * SAMPLE_SECONDS) / STEP)):
+        sim.step()
+    assert len(sim.history) == HISTORY_SECONDS // SAMPLE_SECONDS + 1
+    assert sim.history[-1].second - sim.history[0].second == HISTORY_SECONDS
+    new_world = LifeSimulation(habitat, 7, populate=False)
+    assert [sample.second for sample in new_world.history] == [0]

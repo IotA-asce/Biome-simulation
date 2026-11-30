@@ -24,6 +24,7 @@ Omit `--seed` to generate a new world at launch. A seed reproduces the terrain, 
 | `F` | Follow the selected animal or return to the habitat if none is selected |
 | `Space` / `.` | Pause or resume / advance one tick while paused |
 | `1` / `2` / `3` | Run at 1×, 4×, or 12× speed |
+| `H` | Show or hide recent population and weather history |
 | `R` | Generate a new seeded ecosystem |
 | `V` / `G` | Toggle decorative vegetation / wireframe |
 | `U` | Switch between surface and underwater views |
@@ -35,6 +36,8 @@ Omit `--seed` to generate a new world at launch. A seed reproduces the terrain, 
 The 3D renderer uses shared depth for terrain, plants, and wildlife. The sky and water move with simulated time, and the sun casts shadows across the island. Rain is drawn in world space and can be seen from the ground or an overhead view. Use `Tab` and `F` to see a rabbit leave the ground and land or watch a fox plant its paws and step across slopes. `P` adjusts the 3D scene resolution while keeping the inspector sharp.
 
 ## Ecosystem
+
+Press `H` to chart living rabbits and foxes, ripe carrots, and rainfall over the last twelve simulated minutes. The sample interval is two simulated seconds.
 
 - **Weather** alternates between clear periods, rain, and dry spells. Soil stays wetter for a time after rain ends. Wet and dry periods change which carrot patches can grow, and dry spells make foxes thirstier.
 - **Carrots** grow in fertile patches where elevation, slope, and soil moisture are suitable. Seasonal warmth and moisture control germination and growth. Green shoots mature into orange carrots, which stay edible for 34 simulated seconds before turning brown and rotting. Harvested and rotted patches can grow again from their seed banks.
