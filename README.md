@@ -1,50 +1,42 @@
 # Biome Simulation
 
-Iterative biome simulation built in public (episode-by-episode). Current focus: seeded terrain generation using Perlin noise, rendered via a simple software 3D projection in pygame.
+**Orbit a procedurally generated archipelago.** Biome Simulation builds seeded island terrain with warped Perlin noise, then renders mountains, beaches, rivers, and vegetation in a Pygame window. Regenerate the world to explore a different seed or switch to the underwater view to see what grows below the surface.
 
-## Status
+![Pygame render of seeded islands with ridges, beaches, water, and trees](docs/assets/archipelago.png)
 
-- Terrain: organic heightfield (warped fBm + ridged mountains) with clustered archipelago
-- Water: global sea level + beaches + rivers (underwater view available)
-- Vegetation: trees/bushes on land + kelp in shallow water
-- Rendering: pygame window + orbit camera + solid terrain (painter's algorithm)
-- Tests: deterministic noise unit tests (pytest)
+## Run locally
 
-## Local Dev
-
-Recommended: Python 3.12+ (pygame-ce supports newer versions; this repo uses `pygame-ce`)
+Use Python 3.12 or later.
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install -U pip
-.venv/bin/python -m pip install -r requirements.txt -r requirements-dev.txt
-```
-
-Run:
-
-```bash
+.venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python main.py
 ```
 
-Tests:
+| Control | Action |
+| --- | --- |
+| Left drag or arrow keys | Orbit the terrain |
+| Mouse wheel | Zoom |
+| `R` | Generate terrain from a new seed |
+| `V` / `G` | Toggle vegetation / wireframe |
+| `U` | Switch between surface and underwater views |
+| `P` | Cycle render scale |
+| `Esc` | Quit |
+
+### Look below the surface
+
+![Underwater view of the same generated terrain with shallow seabed vegetation](docs/assets/underwater.png)
+
+Both views come from the project’s software renderer. The terrain is a heightfield and the renderer projects and draws it from an orbit camera.
+
+## Development
 
 ```bash
+.venv/bin/python -m pip install -r requirements-dev.txt
 .venv/bin/python -m pytest
 ```
 
-## Controls
+The tests cover deterministic noise generation. See the [project goals](GOALS.md) for the episode-by-episode roadmap. Planning and narration drafts are kept locally in the ignored `plans/` and `content/` directories.
 
-- `LMB drag` orbit camera
-- `Mouse wheel` zoom
-- `Arrow keys` orbit camera
-- `R` regenerate terrain (new seed)
-- `V` toggle vegetation
-- `G` toggle wireframe overlay
-- `U` toggle underwater view
-- `P` cycle performance scaling
-- `Esc` quit
-
-## Repo Notes
-
-- `plans/` and `content/` are intentionally gitignored (used for local planning + narration scripts).
-- High-level targets live in `GOALS.md`.
+[MIT license](LICENSE)
