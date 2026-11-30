@@ -106,6 +106,89 @@ def plane() -> tuple[array, array]:
     ), array("I", (0, 2, 1, 0, 3, 2))
 
 
+def conifer_crown() -> tuple[array, array]:
+    vertices, indices = array("f"), array("I")
+    sides = 12
+    for layer, (top, skirt, width) in enumerate(
+        (
+            (1.0, 0.38, 0.44),
+            (0.76, -0.04, 0.64),
+            (0.42, -0.46, 0.84),
+            (0.08, -0.94, 1.0),
+        )
+    ):
+        start = len(vertices) // 6
+        vertices.extend((0, top, 0, 0, 1, 0))
+        vertices.extend((0, skirt - 0.065, 0, 0, -1, 0))
+        for side in range(sides):
+            angle = tau * side / sides + layer * 0.55
+            x, z = cos(angle), sin(angle)
+            branch = (1.0 if side % 2 == 0 else 0.75) + 0.075 * sin(side * 2.4 + layer)
+            radius = width * branch
+            low = skirt + (0.065 if side % 2 else -0.085) + 0.04 * sin(side * 1.3)
+            vertices.extend(
+                (
+                    x * radius * 0.57,
+                    low + 0.23,
+                    z * radius * 0.57,
+                    *normalize(x, 0.68, z),
+                )
+            )
+            vertices.extend((x * radius, low, z * radius, *normalize(x, 0.29, z)))
+        for side in range(sides):
+            inner = start + 2 + side * 2
+            next_inner = start + 2 + ((side + 1) % sides) * 2
+            indices.extend(
+                (
+                    start,
+                    next_inner,
+                    inner,
+                    inner,
+                    next_inner,
+                    inner + 1,
+                    inner + 1,
+                    next_inner,
+                    next_inner + 1,
+                    start + 1,
+                    inner + 1,
+                    next_inner + 1,
+                )
+            )
+    return vertices, indices
+
+
+def grass_tuft() -> tuple[array, array]:
+    vertices, indices = array("f"), array("I")
+    for blade in range(5):
+        angle = blade * 2.39996
+        height = 0.61 + 0.10 * (blade % 4)
+        x, z = cos(angle), sin(angle)
+        base = len(vertices) // 6
+        for radius, level, width in (
+            (0.06, 0, 0.07),
+            (0.20, 0.48, 0.051),
+            (0.39, 0.80, 0.026),
+        ):
+            for sign in (-1, 1):
+                vertices.extend(
+                    (
+                        radius * x - sign * width * z,
+                        height * level,
+                        radius * z + sign * width * x,
+                        x * 0.8,
+                        0.60,
+                        z * 0.8,
+                    )
+                )
+        vertices.extend((0.56 * x, height, 0.56 * z, x * 0.48, 0.88, z * 0.48))
+        for start in (base, base + 2):
+            indices.extend(
+                (start, start + 1, start + 2, start + 2, start + 1, start + 3)
+            )
+        indices.extend((base + 4, base + 5, base + 6))
+    return vertices, indices
+
+
 def pool_disc(sides: int = 36) -> tuple[array, array]:
     vertices, indices = array("f", (0, 0, 0, 0, 1, 0)), array("I")
     for i in range(sides):

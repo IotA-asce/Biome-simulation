@@ -340,39 +340,34 @@ def life_geometry(
         x, z = sim.habitat.position(cell)
         y = terrain.surface_height(x, z)
         yaw = cell[0] * 0.38 + cell[1] * 2.4
-        if patch.stage in (CarrotStage.RIPE, CarrotStage.ROTTEN):
-            ripe = patch.stage == CarrotStage.RIPE
-            color = (1.0, 0.39, 0.075) if ripe else (0.40, 0.19, 0.105)
-            parts["cone"].append(
+        ripe = patch.stage == CarrotStage.RIPE
+        rotten = patch.stage == CarrotStage.ROTTEN
+        if ripe or rotten:
+            color = (0.98, 0.38, 0.067) if ripe else (0.32, 0.18, 0.09)
+            parts["rock"].append(
                 Instance(
-                    (x, y + 0.075, z),
-                    (0.19, 0.35, 0.19),
+                    (x, y - 0.026, z),
+                    (0.205, 0.19 if ripe else 0.087, 0.18),
                     color,
                     yaw,
-                    pi if ripe else 1.1,
                 )
             )
-        if patch.stage != CarrotStage.ROTTEN:
-            spread = (
-                min(0.33, 0.12 + patch.progress * 0.012)
-                if patch.stage == CarrotStage.GROWING
-                else 0.36
+        spread = 0.29 + (0.0 if rotten else 0.29 * min(1.0, patch.progress / 25))
+        color = (0.28, 0.65, 0.17)
+        height = spread * 1.34
+        if ripe:
+            spread, height = 0.69, 0.88
+        elif rotten:
+            spread, height = 0.39, 0.14
+            color = (0.35, 0.28, 0.13)
+        parts["grass"].append(
+            Instance(
+                (x, y + (0.12 if ripe else 0.035), z),
+                (spread, height, spread * 1.07),
+                color,
+                yaw,
             )
-            for i in range(3):
-                a = yaw + i * 2.094
-                parts["cone"].append(
-                    Instance(
-                        (
-                            x + sin(a) * spread * 0.42,
-                            y + 0.24 + spread * 0.37,
-                            z + cos(a) * spread * 0.42,
-                        ),
-                        (0.08, spread, 0.09),
-                        (0.31, 0.61, 0.18),
-                        a,
-                        -0.72,
-                    )
-                )
+        )
     for cell in sim.habitat.springs:
         x, z = sim.habitat.position(cell)
         y = terrain.surface_height(x, z)
@@ -510,31 +505,31 @@ def vegetation_geometry(
                     angle,
                 )
             )
-            for layer in range(3):
-                width = size * (1.23 - 0.26 * layer)
-                color = (
-                    0.13 * tint + layer * 0.021,
-                    0.32 * tint + layer * 0.029,
-                    0.18 * tint + layer * 0.008,
-                )
-                parts["pine"].append(
-                    Instance(
-                        (x, y + size * (2.50 + 0.84 * layer), z),
-                        (width, 1.18 * size, width),
-                        color,
-                        angle + layer * 0.64,
-                    )
-                )
-        elif v.kind == VegKind.BUSH and y > 0 and not in_patch:
-            size = v.scale * 0.59 + 0.27
-            parts["rock"].append(
+            slender = 0.83 + (v.tint % 5) * 0.085
+            height = size * (1.77 + 0.16 * (v.tint % 3))
+            crown_y = y + size * (3.05 + 0.07 * (v.tint % 3))
+            parts["pine"].append(
                 Instance(
-                    (x, y + size * 0.36, z),
-                    (size, size * 0.61, size * 0.86),
-                    (0.23 * tint, 0.43 * tint, 0.19 * tint),
+                    (x, crown_y, z),
+                    (size * slender, height, size * slender * 0.92),
+                    (0.155 * tint, 0.335 * tint, (0.195 + 0.012 * (v.tint % 4)) * tint),
                     angle,
                 )
             )
+        elif v.kind == VegKind.BUSH and y > 0 and not in_patch:
+            size = v.scale * 0.59 + 0.27
+            for lobe in range(3):
+                radius = size * (0.82 if lobe == 0 else 0.51)
+                offset = 0.0 if lobe == 0 else size * 0.54
+                a = angle + lobe * 2.2
+                parts["rock"].append(
+                    Instance(
+                        (x + offset * sin(a), y + radius * 0.43, z + offset * cos(a)),
+                        (radius, radius * 0.64, radius * 0.92),
+                        ((0.24 + 0.012 * lobe) * tint, 0.44 * tint, 0.205 * tint),
+                        a,
+                    )
+                )
         elif v.kind == VegKind.KELP and y < -0.18:
             size = min(-y * 0.40, v.scale * 0.65 + 0.42)
             parts["cone"].append(
@@ -568,21 +563,9 @@ def vegetation_geometry(
         else:
             size = 0.21 + rng.random() * 0.39
             color = (0.29 + rng.random() * 0.11, 0.48, 0.16)
-            for blade in range(3):
-                a = angle + blade * 2.094
-                parts["cone"].append(
-                    Instance(
-                        (
-                            x + sin(a) * size * 0.21,
-                            y + size * 0.55,
-                            z + cos(a) * size * 0.21,
-                        ),
-                        (0.051, size, 0.067),
-                        color,
-                        a,
-                        -0.34,
-                    )
-                )
+            parts["grass"].append(
+                Instance((x, y, z), (size, size * 1.35, size), color, angle)
+            )
     for bx, bz in basins:
         floor = terrain.surface_height(bx, bz)
         for i in range(10):

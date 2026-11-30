@@ -15,6 +15,8 @@ from biome_sim.render.camera import CameraFrame
 from biome_sim.render.mesh import (
     Instance,
     cone,
+    conifer_crown,
+    grass_tuft,
     normalize,
     plane,
     pool_disc,
@@ -103,9 +105,9 @@ class Scene:
         self.program["shadow_map"].value = 2
         self.program["height_map"].value = 3
         self.shadow_texture = ctx.depth_texture((3072, 3072))
-        self.shadow_texture.compare_func = ""
+        self.shadow_texture.compare_func = "<="
         self.shadow_texture.repeat_x = self.shadow_texture.repeat_y = False
-        self.shadow_texture.filter = (gl.NEAREST, gl.NEAREST)
+        self.shadow_texture.filter = (gl.LINEAR, gl.LINEAR)
         self.shadow = ctx.framebuffer(depth_attachment=self.shadow_texture)
         self._shadow_frame: tuple[float, bool, bool, float, float] | None = None
         self.ctx.gc_mode = "auto"
@@ -113,7 +115,8 @@ class Scene:
             "body": sphere(),
             "rock": sphere(6, 4),
             "cone": cone(0.035, 6),
-            "pine": cone(0.025, 8),
+            "pine": conifer_crown(),
+            "grass": grass_tuft(),
             "trunk": cone(0.72, 7),
         }
         self.static = {
@@ -121,7 +124,7 @@ class Scene:
         }
         self.dynamic = {
             key: Batch(ctx, self.program, self.meshes[key])
-            for key in ("body", "cone", "rock")
+            for key in ("body", "cone", "rock", "grass")
         }
         self.dynamic["wing_left"] = Batch(ctx, self.program, wing_mesh(-1))
         self.dynamic["wing_right"] = Batch(ctx, self.program, wing_mesh(1))
@@ -267,15 +270,19 @@ class Scene:
         self.ground.draw()
         self.program["mode"].value = 0
         if show_vegetation:
-            foliage_bend = {"pine": 0.34, "cone": 0.19}
+            foliage_bend = {"pine": 0.37, "cone": 0.19, "grass": 0.46}
             for kind, batch in self.static.items():
                 self.program["foliage"].value = foliage_bend.get(kind, 0.0)
+                self.program["mode"].value = 5 if kind == "trunk" else 0
                 batch.draw()
+            self.program["mode"].value = 0
             self.program["foliage"].value = 0.0
         for batch in self.shelters.values():
             batch.draw()
-        for batch in self.dynamic.values():
+        for name, batch in self.dynamic.items():
+            self.program["foliage"].value = 0.22 if name == "grass" else 0.0
             batch.draw()
+        self.program["foliage"].value = 0.0
 
     def _draw_pools(self, sim: LifeSimulation) -> None:
         water = []

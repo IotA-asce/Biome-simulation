@@ -22,6 +22,7 @@ uniform float time;
 uniform float wind;
 uniform float foliage;
 out vec3 world;
+out vec3 local_position;
 out vec3 normal;
 out vec3 color;
 out vec3 light_position;
@@ -38,6 +39,7 @@ vec3 rotate(vec3 p) {
 }
 void main() {
     world = offset + rotate(in_position * scale);
+    local_position = in_position;
     normal = normalize(rotate(in_normal / scale));
     if (foliage > 0.0) {
         float tip = pow(clamp(0.5 + 0.5 * in_position.y, 0.0, 1.0), 2.0);
@@ -69,6 +71,7 @@ uniform float sun_power;
 uniform float daylight_level;
 uniform float soil_shift;
 uniform float rain_strength;
+uniform float foliage;
 uniform float time;
 uniform float terrain_size;
 uniform int terrain_grid;
@@ -76,9 +79,10 @@ uniform int mode;
 uniform int pass_type;
 uniform int selected_id;
 uniform bool underwater;
-uniform sampler2D shadow_map;
+uniform sampler2DShadow shadow_map;
 uniform sampler2D height_map;
 in vec3 world;
+in vec3 local_position;
 in vec3 normal;
 in vec3 color;
 in vec3 light_position;
@@ -91,18 +95,23 @@ float noise(vec2 p) {
     return mix(mix(hash(i), hash(i+vec2(1,0)), f.x),
                mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y);
 }
+float detail_noise(vec2 p) {
+    vec2 gradient = fwidth(p);
+    float detail = 1.0 - smoothstep(.33, 1.10, max(gradient.x, gradient.y));
+    return mix(.5, noise(p), detail);
+}
 float shade(vec3 n) {
     vec3 uv = light_position * 0.5 + 0.5;
     if (any(lessThan(uv, vec3(0))) || any(greaterThan(uv, vec3(1)))) return 1.0;
     vec2 px = 1.0 / vec2(textureSize(shadow_map, 0));
-    float bias = 0.00092 + 0.00165 * (1.0 - max(0.0, dot(n, sun_direction)));
-    float total = 0.0;
-    for (int x = -1; x <= 1; ++x) {
-        for (int y = -1; y <= 1; ++y) {
-            total += uv.z - bias <= texture(shadow_map, uv.xy + vec2(x,y)*px).r ? 1.0 : 0.0;
-        }
-    }
-    return total / 9.0;
+    float bias = 0.00044 + 0.00112 * (1.0 - max(0.0, dot(n, sun_direction)));
+    float depth = uv.z - bias;
+    float total = texture(shadow_map, vec3(uv.xy,depth)) * 2.0;
+    total += texture(shadow_map, vec3(uv.xy + vec2(.57,1.62)*px,depth));
+    total += texture(shadow_map, vec3(uv.xy + vec2(-1.55,.59)*px,depth));
+    total += texture(shadow_map, vec3(uv.xy + vec2(-.53,-1.60)*px,depth));
+    total += texture(shadow_map, vec3(uv.xy + vec2(1.59,-.55)*px,depth));
+    return total / 6.0;
 }
 void main() {
     if (pass_type == 1) return;
@@ -117,19 +126,43 @@ void main() {
     float fog = 1.0 - exp(-max(0.0, distance_to_eye - 40.0) * 0.0046);
     vec3 material = color;
     if (mode == 1) {
-        float grass = noise(world.xz * 0.12);
-        float grain = noise(world.xz * 3.1);
-        vec3 low = mix(vec3(.16,.29,.14), vec3(.37,.49,.22), grass);
-        vec3 high = vec3(.43,.46,.34);
-        material = mix(low, high, max(smoothstep(13.0, 23.0, world.y), smoothstep(.12,.57,1.0-n.y)));
-        material = mix(vec3(.64,.56,.36), material, smoothstep(.34, 2.25, world.y+grass*.8));
-        material = mix(vec3(.045,.21,.22), material, smoothstep(-9.0, .12, world.y));
-        float inland = smoothstep(.2, 2.5, world.y);
-        float wetness = max(0.0, soil_shift) * inland;
-        float dryness = max(0.0, -soil_shift) * inland;
-        material = mix(material, material * vec3(.64,.77,.78), wetness * 3.4);
-        material = mix(material, material * vec3(1.22,.93,.64), dryness * 3.2);
-        material *= 0.92 + 0.16 * grain;
+        vec2 p = world.xz;
+        float broad = noise(p * .096);
+        float grass = detail_noise(p * .82);
+        float grains = detail_noise(p * 4.3);
+        float steepness = 1.0 - max(0.0,n.y);
+        float stone_mix = max(smoothstep(13.1, 24.2, world.y),
+                              smoothstep(.09, .49, steepness + .11*(broad-.5)));
+        vec3 fertile = mix(vec3(.15,.255,.105), vec3(.39,.49,.225), broad);
+        fertile *= .88 + .22*grass + .075*grains;
+        vec3 soil = mix(vec3(.25,.22,.14),vec3(.40,.36,.24), grass);
+        float bare = smoothstep(.52,.79, grass * .45 + broad * .55);
+        vec3 low = mix(fertile,soil,bare*.66);
+        float seams = detail_noise(vec2(p.x*.46 + p.y*.065, world.y*1.3 + p.y*.28));
+        vec3 rock = mix(vec3(.29,.28,.245),vec3(.53,.505,.395), broad);
+        rock *= .87 + .20*seams + .08*grains;
+        material = mix(low, rock, stone_mix);
+        float beach = 1.0-smoothstep(.42,2.40,world.y+.46*(broad-.5)+.26*(grass-.5));
+        vec3 sand = mix(vec3(.34,.29,.20),vec3(.68,.60,.39),.73+.20*grass);
+        sand *= .87 + grains*.22;
+        material = mix(material,sand,beach*(1.0-.59*stone_mix));
+        vec3 seabed = mix(vec3(.052,.155,.165),vec3(.15,.29,.27), broad);
+        material = mix(seabed, material, smoothstep(-7.2, .18, world.y));
+        float wetness = max(0.0, soil_shift) * smoothstep(.2, 2.5, world.y);
+        float dryness = max(0.0, -soil_shift) * smoothstep(.3, 2.2, world.y);
+        material = mix(material, material * vec3(.62,.76,.81), wetness * 3.4);
+        material = mix(material, material * vec3(1.18,.96,.68), dryness * 3.2);
+    } else if (mode == 5) {
+        vec2 bark = vec2(atan(local_position.x,local_position.z)*4.8,world.y*.67);
+        float ridges = detail_noise(bark);
+        float mottling = detail_noise(world.xz*.83+vec2(world.y*.78));
+        material *= .75 + .32*ridges + .16*mottling;
+        float moss = (1.0-smoothstep(-.91,-.42,local_position.y)) * max(0.0,mottling-.2);
+        material = mix(material,vec3(.23,.29,.125),moss);
+    } else if (foliage > 0.0) {
+        float foliage_pattern = detail_noise(world.xz * 3.3 + vec2(world.y * 1.6));
+        material *= .84 + .29 * foliage_pattern;
+        material += vec3(.023,.028,.010) * max(0.0,n.y);
     }
     if (mode == 2) {
         vec2 uv = world.xz / terrain_size + 0.5;
