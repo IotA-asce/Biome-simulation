@@ -27,6 +27,7 @@ from biome_sim.weather import SEASON_LENGTH, Condition, Weather, daylight
 STEP = 0.125  # Simulated seconds per tick.
 BURROW_CAPACITY = 3
 FOX_BREEDING_WEIGHT = 1.03
+WOLF_BREEDING_WEIGHT = 1.02
 NEWBORN_SHELTER_SECONDS = 5.0
 THUMP_TICKS = round(1.875 / STEP)
 THUMP_COOLDOWN_TICKS = round(7.0 / STEP)
@@ -91,6 +92,7 @@ class CarrotPatch:
 class Species(StrEnum):
     RABBIT = "rabbit"
     FOX = "fox"
+    WOLF = "wolf"
 
 
 class Sex(StrEnum):
@@ -146,6 +148,9 @@ RULES = {
     ),
     Species.FOX: SpeciesRules(
         6.8, 0.0070, 0.0060, 34.0, (220.0, 440.0), 20.0, 55.0, 14
+    ),
+    Species.WOLF: SpeciesRules(
+        7.3, 0.0045, 0.0042, 30.0, (380.0, 680.0), 16.0, 36.0, 8
     ),
 }
 
@@ -205,6 +210,12 @@ class Animal:
             if c < 0.78:
                 return "Sandy Dune"
             return "Pale Frost"
+        if self.species == Species.WOLF:
+            if c < 0.35:
+                return "Black Timber"
+            if c < 0.72:
+                return "Grey Pack"
+            return "Arctic White"
         if c < 0.22:
             return "Silver Fox"
         if c < 0.55:
@@ -224,6 +235,12 @@ class Animal:
             if c < 0.78:
                 return (0.80, 0.70, 0.52), (0.64, 0.54, 0.38)
             return (0.89, 0.90, 0.91), (0.74, 0.76, 0.80)
+        if self.species == Species.WOLF:
+            if c < 0.35:
+                return (0.18, 0.18, 0.20), (0.11, 0.11, 0.13)
+            if c < 0.72:
+                return (0.48, 0.49, 0.51), (0.34, 0.35, 0.38)
+            return (0.84, 0.85, 0.87), (0.68, 0.70, 0.74)
         if c < 0.22:
             return (0.25, 0.24, 0.27), (0.17, 0.16, 0.19)
         if c < 0.55:
@@ -242,7 +259,7 @@ class Animal:
 
     @property
     def overweight(self) -> bool:
-        return self.species == Species.FOX and self.weight >= 1.2
+        return self.species in (Species.FOX, Species.WOLF) and self.weight >= 1.2
 
     @property
     def receptive(self) -> bool:
@@ -250,10 +267,17 @@ class Animal:
         threshold = (
             0.76 if self.sex == Sex.FEMALE else 0.65
         ) - self.traits.sociability * 0.24
+        min_weight = (
+            FOX_BREEDING_WEIGHT
+            if self.species == Species.FOX
+            else WOLF_BREEDING_WEIGHT
+            if self.species == Species.WOLF
+            else 0.0
+        )
         enough_reserves = (
-            self.species != Species.FOX
+            self.species == Species.RABBIT
             or self.sex != Sex.FEMALE
-            or self.weight >= FOX_BREEDING_WEIGHT
+            or self.weight >= min_weight
         )
         return (
             self.adult
@@ -276,7 +300,7 @@ class Animal:
     def travel_speed(self) -> float:
         weight_penalty = (
             1.0 + 1.65 * max(0.0, self.weight - 1.08)
-            if self.species == Species.FOX
+            if self.species in (Species.FOX, Species.WOLF)
             else 1.0
         )
         pace = 0.78
@@ -392,6 +416,12 @@ class LifeSimulation:
         elif scenario == Scenario.NO_BIRDS and self.coastal is not None:
             for colony in self.coastal.colonies:
                 colony.birds.clear()
+        elif scenario == Scenario.NO_WOLVES:
+            self.animals = {
+                key: animal
+                for key, animal in self.animals.items()
+                if animal.species != Species.WOLF
+            }
         elif scenario == Scenario.PERMANENT_WATER:
             self.pools.disable()
         self._water_routes = self._freshwater_routes()
@@ -472,6 +502,16 @@ class LifeSimulation:
                 Species.FOX,
                 Sex.FEMALE,
                 self._choice(adjacent) if adjacent else territory,
+                adult=True,
+            )
+        if founders >= 8:
+            wolf_territory = self._choice(hunting_ground or forage)
+            self._add_animal(Species.WOLF, Sex.MALE, wolf_territory, adult=True)
+            adjacent = self.habitat.land[wolf_territory].neighbors
+            self._add_animal(
+                Species.WOLF,
+                Sex.FEMALE,
+                self._choice(adjacent) if adjacent else wolf_territory,
                 adult=True,
             )
 
@@ -560,8 +600,8 @@ class LifeSimulation:
             age=self._range(rules.adult_age, rules.adult_age + 25) if adult else 0.0,
             lifespan=self._range(*rules.lifespan),
             hunger=self._range(0.22, 0.51) if adult else 0.16,
-            thirst=self._range(0.14, 0.40) if adult and species == Species.FOX else 0.0,
-            weight=self._range(0.92, 1.16) if adult and species == Species.FOX else 1.0,
+            thirst=self._range(0.14, 0.40) if adult and species != Species.RABBIT else 0.0,
+            weight=self._range(0.95, 1.16) if adult and species != Species.RABBIT else 1.0,
             urge=self._range(0.28, 0.69) if adult else 0.0,
             generation=generation,
         )
@@ -619,21 +659,24 @@ class LifeSimulation:
         population: Counter[Species] = Counter()
         occupants: dict[Cell, list[Animal]] = defaultdict(list)
         due: list[Animal] = []
-        foxes: list[Animal] = []
+        predators: list[Animal] = []
+        wolves: list[Animal] = []
         for animal in tuple(self.animals.values()):
             death = self._advance_animal(animal)
             if death is not None:
                 self._kill(animal, death)
                 continue
             population[animal.species] += 1
-            if animal.species == Species.FOX:
-                foxes.append(animal)
+            if animal.species in (Species.FOX, Species.WOLF):
+                predators.append(animal)
+                if animal.species == Species.WOLF:
+                    wolves.append(animal)
             occupants[animal.cell].append(animal)
             if animal.mate_traits is not None and animal.gestation <= 0:
                 due.append(animal)
 
         if self.ticks % 4 == 0:
-            self._update_thumps(occupants, foxes)
+            self._update_thumps(occupants, predators)
 
         for animal in tuple(self.animals.values()):
             if (
@@ -641,11 +684,13 @@ class LifeSimulation:
                 and animal.next_cell is None
                 and animal.busy <= 0
             ):
-                prey = self._decide(animal, occupants, population, foxes)
+                prey = self._decide(animal, occupants, population, predators, wolves)
                 if prey is not None:
                     occupants[prey.cell].remove(prey)
-                    population[Species.RABBIT] -= 1
+                    population[prey.species] -= 1
                     self._kill(prey, Death.PREDATION)
+                    if animal.species == Species.WOLF:
+                        self.carrion.leave_remains(prey.cell)
 
         for mother in due:
             if mother.id in self.animals:
@@ -713,6 +758,7 @@ class LifeSimulation:
                 max_generation=max_gen,
                 ripe_berries=self.berries.total_ripe,
                 hawks=len(self.hawks.hawks) if self.hawks is not None else 0,
+                wolves=population[Species.WOLF],
             )
         )
 
@@ -758,11 +804,10 @@ class LifeSimulation:
             return Death.HUNGER
         if animal.thirst >= 1.0:
             return Death.THIRST
-        if animal.species == Species.FOX:
+        if animal.species in (Species.FOX, Species.WOLF):
             animal.gait_blend = animal.fox_gait_at(STEP)
-            loss = (
-                0.00115 + 0.0008 * animal.hunger + 0.00018 * moving
-            ) * animal.traits.metabolism
+            rate = 0.00055 if animal.species == Species.WOLF else 0.00115
+            loss = (rate + 0.0008 * animal.hunger + 0.00018 * moving) * animal.traits.metabolism
             animal.weight = max(0.72, animal.weight - STEP * loss)
         if animal.adult and animal.hunger < 0.69 and animal.thirst < 0.68:
             animal.urge = min(
@@ -836,14 +881,39 @@ class LifeSimulation:
         occupants: dict[Cell, list[Animal]],
         population: Counter[Species],
         foxes: list[Animal],
+        wolves: list[Animal] = (),
     ) -> Animal | None:
         cell = animal.cell
         neighbors = self.habitat.land[cell].neighbors
         rabbit = animal.species == Species.RABBIT
+        wolf = animal.species == Species.WOLF
         if animal.sheltered:
             return None
         if rabbit and self._avoid_foxes(animal, occupants, foxes):
             return None
+        if (
+            animal.species == Species.FOX
+            and wolves
+            and max(animal.hunger, animal.thirst) < 0.65
+            and animal.mate_traits is None
+            and neighbors
+        ):
+            nearby_wolf = next(
+                (
+                    w
+                    for w in wolves
+                    if w.action == Action.HUNT
+                    and abs(w.cell[0] - cell[0]) + abs(w.cell[1] - cell[1]) <= 2
+                ),
+                None,
+            )
+            if nearby_wolf is not None:
+                safest = max(
+                    neighbors,
+                    key=lambda t: abs(t[0] - nearby_wolf.cell[0]) + abs(t[1] - nearby_wolf.cell[1]),
+                )
+                self._move(animal, safest, Action.FLEE)
+                return None
 
         if (
             animal.stamina < (0.60 if animal.action == Action.REST else 0.18)
@@ -887,11 +957,11 @@ class LifeSimulation:
 
         looking_for_mate = False
         if not rabbit and animal.hunger >= 0.39:
-            prey = self._catchable_prey(animal, occupants)
+            prey = self._catchable_prey(animal, occupants, population)
             if prey is not None:
-                animal.hunger = max(0.0, animal.hunger - 0.55)
-                animal.weight = min(1.70, animal.weight + 0.15)
-                animal.action, animal.busy = Action.EAT, 2.0
+                animal.hunger = max(0.0, animal.hunger - (0.65 if wolf else 0.55))
+                animal.weight = min(1.70, animal.weight + 0.16)
+                animal.action, animal.busy = Action.EAT, 2.2 if wolf else 2.0
                 return prey
 
             if animal.urge >= 0.70 and animal.hunger < 0.56 and animal.thirst < 0.56:
@@ -926,16 +996,22 @@ class LifeSimulation:
                     return None
 
             frost = self._seasonal_frost()
+            can_hunt_rabbits = (not wolf) or population[Species.RABBIT] > 8 or animal.hunger >= 0.72
+            can_hunt_foxes = wolf and animal.hunger >= 0.72 and population[Species.FOX] >= 8
 
             def senses_prey(target: Cell) -> bool:
                 dist = abs(cell[0] - target[0]) + abs(cell[1] - target[1])
                 if target == cell:
                     return False
                 for other in occupants.get(target, ()):
-                    if other.species == Species.RABBIT and not other.sheltered:
+                    if other.sheltered:
+                        continue
+                    if other.species == Species.RABBIT and can_hunt_rabbits:
                         stealth = self._stealth_offset(other, frost)
                         if dist <= max(1, 14 + int(5 * animal.traits.boldness) + stealth):
                             return True
+                    elif other.species == Species.FOX and can_hunt_foxes:
+                        return True
                 return False
 
             prey_route = self._route(cell, max(3, round(5 * animal.traits.vision)), senses_prey)
@@ -952,7 +1028,7 @@ class LifeSimulation:
                 self._move(animal, prey_route, Action.HUNT)
                 return None
 
-            if self.berries.bushes and animal.hunger >= 0.48:
+            if not wolf and self.berries.bushes and animal.hunger >= 0.48:
                 berry_cell = self._route(
                     cell,
                     6,
@@ -973,6 +1049,16 @@ class LifeSimulation:
         if not looking_for_mate and self._seek_mate(animal, occupants, population):
             return None
 
+        if wolf and wolves and neighbors and self.rng.random() < 0.42:
+            packmate = next((w for w in wolves if w.id != animal.id), None)
+            if packmate is not None and abs(packmate.cell[0] - cell[0]) + abs(packmate.cell[1] - cell[1]) > 6:
+                toward = min(
+                    neighbors,
+                    key=lambda t: abs(t[0] - packmate.cell[0]) + abs(t[1] - packmate.cell[1]),
+                )
+                self._move(animal, toward, Action.ROAM)
+                return None
+
         if not neighbors or self.rng.random() < 0.25:
             animal.action, animal.busy = Action.ROAM, self._range(0.25, 1.20)
             return None
@@ -981,12 +1067,34 @@ class LifeSimulation:
         return None
 
     def _catchable_prey(
-        self, fox: Animal, occupants: dict[Cell, list[Animal]]
+        self,
+        predator: Animal,
+        occupants: dict[Cell, list[Animal]],
+        population: Counter[Species] | None = None,
     ) -> Animal | None:
-        cell = fox.cell
+        cell = predator.cell
+        wolf = predator.species == Species.WOLF
+        can_fox = (
+            wolf
+            and population is not None
+            and predator.hunger >= 0.72
+            and population[Species.FOX] >= 8
+        )
+        can_rabbit = (
+            (not wolf)
+            or population is None
+            or population[Species.RABBIT] > 8
+            or predator.hunger >= 0.72
+        )
         for target in (cell, *self.habitat.land[cell].neighbors):
             for prey in occupants.get(target, ()):
-                if prey.species != Species.RABBIT or prey.sheltered:
+                if prey.sheltered:
+                    continue
+                if prey.species == Species.RABBIT and can_rabbit:
+                    pass
+                elif prey.species == Species.FOX and can_fox:
+                    pass
+                else:
                     continue
                 if target == cell and prey.progress <= 0.44:
                     return prey
@@ -1006,7 +1114,7 @@ class LifeSimulation:
         ):
             return False
         cell = animal.cell
-        fox = animal.species == Species.FOX
+        fox = animal.species in (Species.FOX, Species.WOLF)
 
         def partner_at(target: Cell) -> Animal | None:
             for other in occupants.get(target, ()):
@@ -1244,7 +1352,7 @@ class LifeSimulation:
             int(self._range(1, litter_max + 1)), rules.maximum_population - living
         )
         at_den = (
-            mother.species == Species.FOX
+            mother.species in (Species.FOX, Species.WOLF)
             and mother.cell in self.dens
             and mother.progress == 0
         )

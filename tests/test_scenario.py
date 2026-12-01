@@ -12,7 +12,7 @@ def test_presets_preserve_the_same_seeded_start_for_unaffected_species() -> None
     natural = LifeSimulation(habitat, 2026)
     no_foxes = LifeSimulation(habitat, 2026, scenario=Scenario.NO_FOXES)
     assert no_foxes.animals == {
-        i: a for i, a in natural.animals.items() if a.species == Species.RABBIT
+        i: a for i, a in natural.animals.items() if a.species != Species.FOX
     }
     assert (
         no_foxes.plants == natural.plants

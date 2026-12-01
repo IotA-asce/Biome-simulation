@@ -189,8 +189,8 @@ class AquaticLife:
                 )
                 for _ in range(count):
                     self._spawn(school)
-                school.algae -= 0.095 * count
-                school.cooldown = self._random(28, 48)
+                school.algae -= 0.085 * count
+                school.cooldown = self._random(22, 36)
                 self.births += count
 
     def _swim(

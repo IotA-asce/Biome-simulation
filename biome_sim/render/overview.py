@@ -133,8 +133,8 @@ class Overview:
             dot(
                 pose.x,
                 pose.z,
-                RABBIT_COLOR if animal.species == Species.RABBIT else FOX_COLOR,
-                2,
+                RABBIT_COLOR if animal.species == Species.RABBIT else (176, 186, 198) if animal.species == Species.WOLF else FOX_COLOR,
+                3 if animal.species == Species.WOLF else 2,
             )
             if animal.id == selected:
                 pygame.draw.circle(
