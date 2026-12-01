@@ -121,6 +121,28 @@ float shade(vec3 n) {
     total += texture(shadow_map, vec3(uv.xy + vec2(1.59,-.55)*px,depth));
     return total / 6.0;
 }
+float caustic_cell(vec2 p, float t) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    float d1 = 8.0, d2 = 8.0;
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            vec2 g = vec2(float(x), float(y));
+            float h = hash(i + g);
+            vec2 o = 0.5 + 0.42 * sin(t * (0.75 + 0.4 * h) + 6.28318 * vec2(h, fract(h * 17.3)));
+            float d = length(g + o - f);
+            if (d < d1) { d2 = d1; d1 = d; }
+            else if (d < d2) { d2 = d; }
+        }
+    }
+    return pow(clamp(1.0 - (d2 - d1) * 1.45, 0.0, 1.0), 2.6);
+}
+float caustic_web(vec2 p, float t) {
+    vec2 warp = 0.35 * vec2(sin(p.y * 0.55 + t * 0.6), cos(p.x * 0.48 - t * 0.5));
+    float c1 = caustic_cell((p + warp) * 0.46, t);
+    float c2 = caustic_cell((p - warp * 0.7) * 0.72 + vec2(3.1, 1.7), -t * 0.85);
+    return clamp(0.65 * c1 + 0.45 * c2, 0.0, 1.0);
+}
 void main() {
     if (pass_type == 1) return;
     if (pass_type == 2) {
@@ -238,11 +260,14 @@ void main() {
         lit += vec3(.34,.23,.08) * edge;
     }
     if (mode == 3) lit = mix(lit, vec3(.55,.76,.61), .45);
+    float caustics = caustic_web(world.xz, time) * exp(min(0.0, world.y) * .15) * (.28 + .72 * max(0.0, n.y)) * sun_power;
+    if (underwater && eye.y >= -.25 && world.y < -.04 && world.y > -6.5) {
+        lit += vec3(.08, .17, .16) * caustics * .65;
+    }
     if (eye.y < -.25 && world.y < 0.0) {
-        float ripple = sin(world.x*1.21 + time*1.2 + sin(world.z*.86)) * sin(world.z*1.05 - time*.83);
-        lit += vec3(.07,.14,.15) * pow(max(0.0,ripple),3.0) * exp(world.y*.13) * sun_power;
-        float depth_fog = 1.0 - exp(-distance_to_eye*.042);
-        frag = vec4(mix(lit * vec3(.66,.94,1.10),vec3(.04,.20,.24),depth_fog),1.0);
+        lit += vec3(.14, .27, .26) * caustics;
+        float depth_fog = 1.0 - exp(-distance_to_eye * .030);
+        frag = vec4(mix(lit * vec3(.68,.95,1.08), vec3(.045,.22,.26), depth_fog), 1.0);
         return;
     }
     frag = vec4(mix(lit, haze, fog), 1.0);
