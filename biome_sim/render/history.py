@@ -15,6 +15,7 @@ from biome_sim.render.life import (
     POOL_COLOR,
     RABBIT_COLOR,
     WATER_COLOR,
+    WOLF_COLOR,
 )
 
 INK = (223, 235, 228)
@@ -141,7 +142,12 @@ def draw_history(
     ]
     for idx, (name, field, color, lower_max, scale, suffix) in enumerate(SERIES[view]):
         values = [round(getattr(sample, field) * scale) for sample in samples]
-        maximum = max(lower_max, max(values))
+        wolf_vals = (
+            [sample.wolves for sample in samples]
+            if view == HistoryView.LAND and field == "foxes"
+            else None
+        )
+        maximum = max(lower_max, max(values), max(wolf_vals) if wolf_vals else 0)
         top = 35 + idx * row_height
         base = top + row_height - 8
         for left, width in rain_spans:
@@ -152,11 +158,24 @@ def draw_history(
             (x, base - (base - top) * value / maximum)
             for x, value in zip(x_positions, values)
         ]
+        if wolf_vals is not None:
+            wolf_pts = [
+                (x, base - (base - top) * wv / maximum)
+                for x, wv in zip(x_positions, wolf_vals)
+            ]
+            if len(wolf_pts) > 1:
+                pygame.draw.aalines(chart, WOLF_COLOR, False, wolf_pts)
+            pygame.draw.circle(chart, WOLF_COLOR, wolf_pts[-1], 2)
         if len(points) > 1:
             pygame.draw.aalines(chart, color, False, points)
         pygame.draw.circle(chart, color, points[-1], 3)
         chart.blit(font.render(name, True, color), (11, top))
-        value = font.render(f"{values[-1]}{suffix}", True, INK)
+        val_str = (
+            f"{values[-1]} / {wolf_vals[-1]}w"
+            if wolf_vals is not None
+            else f"{values[-1]}{suffix}"
+        )
+        value = font.render(val_str, True, INK)
         chart.blit(
             value,
             (11, top + 19)
@@ -208,9 +227,12 @@ def _draw_genetics_footer(
             key=lambda a: (a.biography.score(), a.biography.offspring, a.age),
         )
         feats = hero.biography.escapes + hero.biography.hunts + hero.biography.crossings
+        hname = getattr(hero, "name", "") or f"#{hero.id}"
+        hclan = getattr(hero, "clan_name", "") or f"Clan #{hero.lineage_id}"
+        clans = len({a.lineage_id for a in sim.animals.values()})
         hero_text = (
-            f"Legend: #{hero.id} {hero.variant_name} {hero.species.value} "
-            f"· G{hero.generation} · {hero.biography.offspring} off, {feats} feats"
+            f"Legend: {hname} ({hclan}) · G{hero.generation} · "
+            f"{hero.biography.offspring} off, {feats} feats · {clans} clans"
         )
     else:
         hero_text = "Legend: none living"

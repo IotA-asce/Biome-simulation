@@ -46,6 +46,11 @@ Carrots, rabbits, and foxes now share a multi-island seeded ecosystem with wild 
 - **Story Director & Narrative UI (`director.py`, `render/story_ui.py`, `render/life.py`, `app.py`)**: Automated Story Director (`T`) with drama-aware cuts, passing tributes, heir handoffs, cast cycling (`Y`), live Chronicle ticker (`O`), and rich character Biography Cards.
 - **Living Rivers, Migrations & Audio Polish (`render/mesh.py`, `shaders.py`, `birds.py`, `overview.py`, `soundscape.py`)**: Continuous mitered braided river deltas with flowing current shimmer and highland rapids foam, seasonal coastal bird migrations (`Flight.MIGRATE`), static alpine/forest/riverbank props, minimap landmark & family bond overlays, and procedural river rapids + daytime wolf/migration calls.
 
+## Chapter 5 Expansion (Wetland Resilience, Dynamic Sky & Cinema Mode)
+
+- **Wetland Resilience & 8-Species Stability (`rainwater.py`, `wetlands.py`, `raptors.py`)**: Hollow fallback basins across every seed, gentle estivation drain, Fisherian wetland sex balance, and hawk conservation threshold raising 30m frogs to `16/16` (`4/4` at 60m) and all-8 coexistence to `14/16`.
+- **Aurora Sky, Focus Atmospherics & Cinema Experience (`shaders.py`, `scene.py`, `models.py`, `story_ui.py`, `history.py`, `app.py`)**: Golden-hour horizon glow, Winter Night Aurora Borealis curtains, camera-centered atmospherics, clickable Chronicle feed rows, Cinema mode (`E`), PNG screenshots (`F12`), wolf overlays on `Land` history charts, and named `Genetics` Legends.
+
 ## Definition of “Done” (v1)
 
 - Given a seed, the same terrain/vegetation layout is reproduced

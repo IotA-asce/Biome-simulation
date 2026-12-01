@@ -59,6 +59,8 @@ Use the bottom native toolbar (`Play/Pause`, `1×`, `4×`, `12×`, `Follow`, `St
 | `T` | Toggle Story Director auto-protagonist camera with passing hold and heir handoff |
 | `Y` | Cycle story cast to the next highest-scoring protagonist |
 | `O` | Toggle the live bottom-left Island Chronicle event feed |
+| Click Chronicle row | Jump camera to the named event protagonist |
+| `E` / `F12` | Toggle Cinema mode (hide HUD) / save PNG screenshot to `screenshots/` |
 | `Space` / `.` | Pause or resume / advance one fixed tick while paused |
 | `1` / `2` / `3` | Set simulation speed to 1×, 4×, or 12× |
 | `B` | Focus the camera on the next beehive |
@@ -111,6 +113,14 @@ Starting populations settle across connected archipelagos linked by seasonal sha
 - **Social Bonds, Elder Silvering & Pack Territory Dynamics (`biome_sim/life.py`, `biome_sim/render/models.py`)**: Foxes and wolves form persistent mate bonds (`bond_partner_id`) and reunite while calm roaming; juveniles follow living mothers; elder coats gradually silver (`age >= 0.68 * lifespan`); wolf packmates coordinate hunts (`PACK_HUNT`) and share kills; rival packs contest territory (`TERRITORY_CLASH`); selected protagonists display warm-gold (`10`-dot) and soft-teal (`6`-dot) family rings.
 - **Story Director Camera & HUD (`biome_sim/director.py`, `biome_sim/render/story_ui.py`)**: Automatic cast scoring, anti-thrash dwell, drama-triggered cuts (`PACK_HUNT`, `TERRITORY_CLASH`, `STRAIT_CROSSING`, `WILDFIRE_FLIGHT`, `APEX_HUNT`, `BIRTH`), `3s` passing tribute followed by heir handoff to living offspring/mates/clanmates, Biography Card with live narrative intent and family roster, and live Chronicle feed (`T` / `Y` / `O`).
 - **Living Rivers, Migrations & World Props (`biome_sim/render/mesh.py`, `shaders.py`, `birds.py`, `models.py`, `overview.py`)**: Mitered continuous river ribbons flaring into braided lowland floodplain deltas with scrolling current shimmer and highland whitewater rapid foam; seasonal southward/northward coastal bird migrations (`Flight.MIGRATE`); static alpine boulders, mossy fallen logs, and riverbank reeds; minimap topographic landmark pins and family bond connectors; and looping river rapids audio plus daytime territorial wolf howls and migrating seabird calls (`soundscape.py`).
+
+---
+
+## Chapter 5: Wetland Resilience, Winter Aurora Sky & Cinema Mode
+
+- **Wetland Resilience & All-8 Coexistence (`rainwater.py`, `wetlands.py`, `raptors.py`)**: Concave lowland hollow fallback ensures every generated world (`Seeds 1–16`) starts with rain pools and breeding wetlands; gentler dry-spell estivation hunger, Fisherian wetland sex-ratio balancing, and a conservation floor (`wetlands.living >= 6`) raise 30-minute frog persistence to `16/16` and full 8-species coexistence to `14/16`.
+- **Dynamic Sky, Winter Night Aurora & Camera-Centered Atmospherics (`render/shaders.py`, `scene.py`, `models.py`)**: Adds warm golden-hour horizon scatter, shimmering green-to-violet Winter Night Aurora Borealis curtains (`frost > 0.15`), and camera-centered snow/autumn leaf/firefly effects (`focus_xz`).
+- **Interactive Feed, Cinema Mode & Chart Polish (`render/story_ui.py`, `history.py`, `app.py`)**: Click any Chronicle feed row to follow its character, press `E` for unobstructed Cinema mode or `F12` to export PNG screenshots into `screenshots/`, and view both foxes and wolves on the `Land` chart alongside named `Genetics` Legends and active clan counts.
 
 ---
 
@@ -182,10 +192,11 @@ Isolate specific ecological dependencies with `--scenario`:
 
 Final pre-Episode-2 60-minute regression (`28,800` ticks across Seeds 1–16, `natural`): `fish=16/16` (46.9), `birds=15/16` (16.9), `rabbits=14/16` (112.9), `foxes=9/16` (6.8), `wolves=11/16` (4.5), `hawks=16/16` (2.0), `frogs=16/16`, `bees=16/16`, `salmon_caught=174`.
 
-### Chapter 4 Multi-Seed Story & Ecology Audits (`natural`)
+### Chapter 4 & 5 Multi-Seed Story & Ecology Audits (`natural`)
 
-- **16-Seed 30-Minute Audit (`t=1,800s`, Seeds 1–16)**: `rabbits=16/16` (mean `307.7`), `foxes=14/16` (mean `27.0`), `wolves=16/16` (mean `16.0`), `hawks=16/16` (mean `4.7`), `bees=16/16` (mean `66.8`), `frogs=10/16` (mean `7.4`), `fish=16/16` (mean `77.4`), `birds=16/16` (mean `47.4`), all 8 species alive on `9/16` seeds. Mean emergent story activity per run: `12.4` wolf pack hunts, `30.2` territory clashes, `217.7` mate bonds, `201.5` births, `201.4` elder milestones, `1,375.0` coastal bird migrations, mean `max_gen=19.4`, `8.4` active clans. Serial 30m seed `2026` runtime: `63.37s`.
-- **4-Seed 60-Minute Audit (`t=3,600s`, Seeds 1, 7, 42, 2026)**: Land mammals persist up to generation `36–38` across Seeds `1`, `42`, and `2026`; Seed `2026` sustains all 8 species simultaneously (`R=351, F=32, W=17, H=5, E=70, Fr=20, Fi=118, B=52`, Gen `36`, `5` clans).
+- **Chapter 4 · 16-Seed 30-Minute Audit (`t=1,800s`, Seeds 1–16)**: `rabbits=16/16` (mean `307.7`), `foxes=14/16` (mean `27.0`), `wolves=16/16` (mean `16.0`), `hawks=16/16` (mean `4.7`), `bees=16/16` (mean `66.8`), `frogs=10/16` (mean `7.4`), `fish=16/16` (mean `77.4`), `birds=16/16` (mean `47.4`), all 8 species alive on `9/16` seeds. Mean emergent story activity per run: `12.4` wolf pack hunts, `30.2` territory clashes, `217.7` mate bonds, `201.5` births, `201.4` elder milestones, `1,375.0` coastal bird migrations, mean `max_gen=19.4`, `8.4` active clans. Serial 30m seed `2026` runtime: `63.37s`.
+- **Chapter 5 · 16-Seed 30-Minute Wetland & Coexistence Audit (`t=1,800s`, Seeds 1–16)**: `rabbits=16/16` (mean `327.6`), `foxes=14/16` (mean `30.1`), `wolves=15/16` (mean `17.3`), `hawks=16/16` (mean `4.7`), `bees=16/16` (mean `66.6`), `frogs=16/16` (mean `27.8`), `fish=16/16` (mean `77.4`), `birds=16/16` (mean `47.4`), with **all 8 species alive on `14/16` seeds**.
+- **Chapter 5 · 4-Seed 60-Minute Audit (`t=3,600s`, Seeds 1, 7, 42, 2026)**: Frogs survive on `4/4` seeds (`33, 21, 19, 29`), lineages reach generation `35–37`, and Seeds `1` & `42` sustain all 8 species simultaneously after one full simulated hour. Serial 30m seed `2026` runtime: `54.40s`.
 
 ---
 
@@ -230,7 +241,7 @@ biome_sim/
 └── render/             # ModernGL shaders, instanced models, camera & HUD overlays
 ```
 
-Run the test suite (153 tests covering deterministic replay, Story Engine, social bonds, Story Director UI, braided rivers, seasonal migrations, static world props, 3D boids, heritable genetics, hawks, wolves, warren sentinels, ice straits, wildfires, salmon runs, founding clans, atmospherics, soundscape, CLI chronicles/stories/family trees, and scenarios):
+Run the test suite (159 tests covering deterministic replay, Story Engine, social bonds, Story Director UI, braided rivers, seasonal migrations, static world props, wetland resilience, Winter Night Aurora & golden-hour sky, Cinema/screenshot/feed interactions, 3D boids, heritable genetics, hawks, wolves, warren sentinels, ice straits, wildfires, salmon runs, founding clans, atmospherics, soundscape, CLI chronicles/stories/family trees, and scenarios):
 
 ```bash
 .venv/bin/python -m pip install -r requirements-dev.txt

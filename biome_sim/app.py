@@ -362,7 +362,7 @@ def _run(
                         following, underwater = True, False
                         tracked_school = tracked_colony = tracked_hawk = focused_pool = None
                         cam.distance, cam.pitch = 12.0, 0.34
-                        notice = f"Following hero #{hero.id} ({hero.species.value}, {len(hero.biography.milestones)} milestones)"
+                        notice = f"Following {hero.name or f'#{hero.id}'} of {hero.clan_name or 'the island'} ({hero.species.value})"
                         notice_time = 4.0
                 elif key == pygame.K_F5:
                     view = View(
