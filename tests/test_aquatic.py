@@ -2,6 +2,7 @@ from math import hypot
 from statistics import median
 
 from biome_sim.aquatic import MAX_SCHOOL_SIZE, MIN_SPEED, MAX_SPEED, SCATTER_SPEED, AquaticLife
+from biome_sim.birds import CoastalBirds
 from biome_sim.life import STEP
 from biome_sim.terrain.terrain import Terrain, TerrainParams
 
@@ -87,3 +88,38 @@ def test_expired_school_does_not_spawn_from_food_alone() -> None:
     life.step(STEP, 0, 0.67, 0.59)
     assert not school.fish and life.deaths == count
     assert life.births == 0
+
+
+def test_thriving_school_disperses_to_recolonize_empty_reef() -> None:
+    terrain = Terrain(TerrainParams(seed=2026, grid=41))
+    first = AquaticLife(terrain, 2026)
+    replay = AquaticLife(terrain, 2026)
+    for ecosystem in (first, replay):
+        ecosystem.schools[0].fish.clear()
+        donor = ecosystem.schools[1]
+        while len(donor.fish) < 15:
+            ecosystem._spawn(donor, age=40.0)
+        for fish in donor.fish:
+            fish.age = 40.0
+            fish.hunger = 0.20
+        ecosystem._dispersal_cooldown = 0.0
+        ecosystem.step(STEP, STEP, 0.72, 0.60)
+    assert first.dispersals == replay.dispersals == 2
+    assert len(first.schools[0].fish) == 2
+    for fish in first.schools[0].fish:
+        assert terrain.surface_height(fish.x, fish.z) < fish.y < 0.0
+    assert first.schools == replay.schools
+
+
+def test_birds_respect_sustainable_reef_floor() -> None:
+    terrain = Terrain(TerrainParams(seed=2026, grid=41))
+    water = AquaticLife(terrain, 2026)
+    coast = CoastalBirds(terrain, water, 2026)
+    for school in water.schools:
+        school.fish = school.fish[:3]
+    bird = coast.colonies[0].birds[0]
+    assert coast._prey(bird) is None
+    water._spawn(water.schools[1], age=45.0)
+    assert len(water.schools[1].fish) == 4
+    target = coast._prey(bird)
+    assert target is not None and target[0] is water.schools[1]
