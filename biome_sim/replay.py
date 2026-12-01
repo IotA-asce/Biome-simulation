@@ -192,7 +192,31 @@ def report(sim: LifeSimulation, seed: int) -> dict[str, object]:
             },
         },
         "notable_lineages": _notable_lineages(sim),
+        "clans": _top_clans(sim),
     }
+
+
+def _top_clans(sim: LifeSimulation) -> list[dict[str, object]]:
+    living_members: dict[int, list] = {}
+    for animal in sim.animals.values():
+        living_members.setdefault(animal.lineage_id, []).append(animal)
+    all_clans = set(living_members) | set(sim.clan_births)
+    summaries = []
+    for cid in all_clans:
+        members = living_members.get(cid, [])
+        species = sim.clan_species.get(cid)
+        summaries.append(
+            {
+                "lineage_id": cid,
+                "species": species.value if species is not None else "unknown",
+                "living": len(members),
+                "births": sim.clan_births.get(cid, 0),
+                "islands": sorted(sim.clan_islands.get(cid, ())),
+                "variants": dict(Counter(a.variant_name for a in members)),
+            }
+        )
+    summaries.sort(key=lambda item: (-int(item["living"]), -int(item["births"]), int(item["lineage_id"])))
+    return summaries[:8]
 
 
 def _notable_lineages(sim: LifeSimulation) -> list[dict[str, object]]:
@@ -293,4 +317,15 @@ def format_chronicle(data: dict[str, object]) -> str:
             )
             if item["milestones"]:
                 lines.append("    Milestones: " + "; ".join(item["milestones"]))
+    clans = data.get("clans", ())
+    lines.append("Top Clans:")
+    if not clans:
+        lines.append("  None active.")
+    else:
+        for clan in clans[:5]:
+            lines.append(
+                f"  Clan #{clan['lineage_id']} ({clan['species']}): "
+                f"living={clan['living']}, births={clan['births']}, "
+                f"islands={clan['islands']}, variants={clan['variants']}"
+            )
     return "\n".join(lines)

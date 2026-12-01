@@ -209,6 +209,7 @@ class Animal:
     gestation: float = 0.0
     mate_traits: Traits | None = None
     mate_generation: int = 1
+    mate_id: int | None = None
     shelter_time: float = 0.0
     shelter_cooldown: float = 0.0
     mother_id: int | None = None
@@ -216,6 +217,8 @@ class Animal:
     heard_thump: int = -THUMP_TICKS * 2
     gait_blend: float = 0.0
     generation: int = 1
+    lineage_id: int = 0
+    parent_ids: tuple[int, int] | None = None
     biography: LifeBiography = field(default_factory=LifeBiography)
 
     @property
@@ -391,6 +394,9 @@ class LifeSimulation:
             else None
         )
         self.stats = LifeStats()
+        self.clan_births: Counter[int] = Counter()
+        self.clan_species: dict[int, Species] = {}
+        self.clan_islands: dict[int, set[int]] = {}
         self.notable_history: list[dict[str, object]] = []
         self.thumps: dict[Cell, Thump] = {}
         self.history: deque[Observation] = deque(
@@ -589,6 +595,8 @@ class LifeSimulation:
         adult: bool = False,
         parents: tuple[Traits, Traits] | None = None,
         generation: int = 1,
+        lineage_id: int | None = None,
+        parent_ids: tuple[int, int] | None = None,
     ) -> Animal:
         def inherit(name: str, low: float, high: float) -> float:
             if parents is None:
@@ -620,6 +628,8 @@ class LifeSimulation:
             vision=inherit("vision", 0.80, 1.25),
         )
         rules = RULES[species]
+        cid = self._next_id if lineage_id is None or lineage_id <= 0 else lineage_id
+        isl = self.habitat.island_of(cell)
         animal = Animal(
             id=self._next_id,
             species=species,
@@ -633,8 +643,12 @@ class LifeSimulation:
             weight=self._range(0.95, 1.16) if adult and species != Species.RABBIT else 1.0,
             urge=self._range(0.28, 0.69) if adult else 0.0,
             generation=generation,
-            biography=LifeBiography(origin_island=self.habitat.island_of(cell)),
+            lineage_id=cid,
+            parent_ids=parent_ids,
+            biography=LifeBiography(origin_island=isl),
         )
+        self.clan_species.setdefault(cid, species)
+        self.clan_islands.setdefault(cid, set()).add(isl)
         self._next_id += 1
         self.animals[animal.id] = animal
         return animal
@@ -910,6 +924,7 @@ class LifeSimulation:
                 if new_island != old_island:
                     self.stats.island_crossings += 1
                     animal.biography.crossings += 1
+                    self.clan_islands.setdefault(animal.lineage_id, set()).add(new_island)
                     animal.biography.note(f"Crossed to Island {new_island + 1} at {int(self.time)}s")
         else:
             animal.stamina = min(
@@ -1456,6 +1471,7 @@ class LifeSimulation:
         mother.gestation = rules.gestation
         mother.mate_traits = father.traits
         mother.mate_generation = father.generation
+        mother.mate_id = father.id
         for parent in (mother, father):
             parent.next_cell = None
             parent.progress = 0.0
@@ -1466,9 +1482,11 @@ class LifeSimulation:
 
     def _birth(self, mother: Animal, living: int) -> int:
         father_traits = mother.mate_traits
+        father_id = mother.mate_id
         assert father_traits is not None
         child_gen = max(mother.generation, mother.mate_generation) + 1
         mother.mate_traits = None
+        mother.mate_id = None
         litter_max = 3 if mother.species == Species.RABBIT else 2
         rules = RULES[mother.species]
         count = min(
@@ -1484,6 +1502,7 @@ class LifeSimulation:
             and mother.sheltered
             and mother.cell in self.burrows
         )
+        parent_pair = (mother.id, father_id) if father_id is not None else None
         for _ in range(count):
             if mother.species in (Species.FOX, Species.WOLF):
                 males = sum(
@@ -1511,8 +1530,11 @@ class LifeSimulation:
                 mother.cell,
                 parents=(mother.traits, father_traits),
                 generation=child_gen,
+                lineage_id=mother.lineage_id or mother.id,
+                parent_ids=parent_pair,
             )
             young.mother_id = mother.id
+            self.clan_births[young.lineage_id] += 1
             mother.biography.offspring += 1
             if at_den or at_nursery:
                 young.shelter_time = NEWBORN_SHELTER_SECONDS
