@@ -251,8 +251,12 @@ void main() {
         return;
     }
     float direct = max(0.0, dot(n,sun_direction));
-    float light = .46 + .18 * max(0.0, n.y) + direct * sun_power * (.15 + .56 * shade(n));
-    vec3 lit = material * light * vec3(1.08,1.03,.93);
+    float cloud_mask = smoothstep(0.56, 0.84, noise(world.xz * 0.018 + vec2(time * 0.042, -time * 0.025)));
+    float cloud_shadow = mix(1.0, 0.72, cloud_mask * (0.55 + 0.45 * rain_strength));
+    float golden = smoothstep(0.06, 0.32, sun_direction.y) * (1.0 - smoothstep(0.32, 0.62, sun_direction.y)) * (1.0 - 0.7 * rain_strength);
+    vec3 sun_tint = mix(vec3(1.08, 1.03, .93), vec3(1.22, 0.98, 0.78), golden * 0.65);
+    float light = .46 + .18 * max(0.0, n.y) + direct * sun_power * cloud_shadow * (.15 + .56 * shade(n));
+    vec3 lit = material * light * sun_tint;
     lit += material * vec3(.09,.14,.22) * (1.0-sun_power);
     lit *= .66 + .34 * sqrt(daylight_level);
     if (object_id > 0 && object_id == selected_id) {

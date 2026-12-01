@@ -5,6 +5,7 @@ from math import atan2, cos, hypot, pi, sin, tau
 from biome_sim.pollination import WORKER_SPEED, Bloom, Pollination
 from biome_sim.render.mesh import Instance
 from biome_sim.terrain.terrain import Terrain
+from biome_sim.weather import daylight
 
 
 PETALS = (
@@ -146,3 +147,38 @@ def draw_meadow_models(
                         yaw,
                     )
                 )
+    _draw_butterflies(parts, state, terrain, time)
+
+
+def _draw_butterflies(
+    parts: dict[str, list[Instance]],
+    state: Pollination,
+    terrain: Terrain,
+    time: float,
+) -> None:
+    if daylight(time) <= 0.52:
+        return
+    blooms = [cell for cell, flower in state.flowers.items() if flower.stage == Bloom.OPEN]
+    if not blooms:
+        return
+    stride = max(1, len(blooms) // 14)
+    selected = sorted(blooms)[::stride][:14]
+    wing_colors = ((0.92, 0.49, 0.14), (0.94, 0.88, 0.36))
+    for i, cell in enumerate(selected):
+        cx, cz = state.habitat.position(cell)
+        phase = time * 0.95 + i * 1.7
+        x = cx + 0.85 * sin(phase)
+        z = cz + 0.65 * sin(phase * 2.0 + 0.6)
+        yaw = atan2(0.85 * cos(phase), 1.30 * cos(phase * 2.0 + 0.6))
+        y = terrain.surface_height(x, z) + 0.72 + 0.32 * sin(time * 1.8 + i)
+        flap = 0.68 * sin(time * 16.0 + i * 2.1)
+        color = wing_colors[i % len(wing_colors)]
+        parts["body"].append(
+            Instance((x, y, z), (0.028, 0.024, 0.078), (0.14, 0.11, 0.09), yaw)
+        )
+        parts["wing_left"].append(
+            Instance((x, y + 0.01, z), (0.14, 0.28, 0.17), color, yaw, roll=-flap)
+        )
+        parts["wing_right"].append(
+            Instance((x, y + 0.01, z), (0.14, 0.28, 0.17), color, yaw, roll=flap)
+        )
