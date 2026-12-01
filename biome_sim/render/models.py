@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from math import atan2, cos, hypot, pi, sin, sqrt
 
 from biome_sim.core.prng import Mulberry32
-from biome_sim.life import RULES, Action, Animal, CarrotStage, LifeSimulation, Species
+from biome_sim.life import RULES, STEP, Action, Animal, CarrotStage, LifeSimulation, Species
 from biome_sim.nutrients import Remains
 from biome_sim.render.frogs import draw_frogs
 from biome_sim.render.meadow import draw_meadow_models
@@ -137,7 +137,13 @@ def fox_paw_cycle(
 
 
 def animal_parts(
-    parts: Parts, animal: Animal, pose: Motion, terrain: Terrain, time: float
+    parts: Parts,
+    animal: Animal,
+    pose: Motion,
+    terrain: Terrain,
+    time: float,
+    *,
+    alert: bool = False,
 ) -> None:
     adult_size = 0.60 + 0.40 * min(1.0, animal.age / RULES[animal.species].adult_age)
     rabbit = animal.species == Species.RABBIT
@@ -160,7 +166,10 @@ def animal_parts(
     body = tuple(min(0.98, channel * tint) for channel in body)
     sy, cy = sin(pose.yaw), cos(pose.yaw)
     passive_pitch = 0.045 * sin(time * 2 + animal.id)
-    pitch = pose.pitch if moving else passive_pitch
+    if rabbit and alert and not moving:
+        pitch = passive_pitch + 0.26
+    else:
+        pitch = pose.pitch if moving else passive_pitch
     c, s = cos(pitch), sin(pitch)
 
     def world(x: float, y: float, z: float, *, rotate_body: bool = True) -> Vec3:
@@ -222,12 +231,16 @@ def animal_parts(
         part("body", 0, 0.50 - crouch, -0.18, 0.38, 0.40 + crouch, 0.52, back)
         part("body", 0, 0.48 - crouch, 0.15, 0.30, 0.32, 0.53 + pose.rise * 0.10, body)
         part("body", 0, 0.54, -0.68, 0.18, 0.17, 0.17, cream)
-        head_y = 0.46 if grazing else 0.74 - crouch
+        head_y = 0.46 if grazing else (0.90 if alert and not moving else 0.74 - crouch)
         head_z = 0.64 if grazing else 0.43
         part("body", 0, head_y, head_z, 0.26, 0.27, 0.29, body)
         part("body", 0, head_y - 0.10, head_z + 0.16, 0.19, 0.13, 0.17, cream)
         for side in (-1, 1):
-            ear_pitch = -0.42 if animal.action == Action.FLEE else -0.13
+            ear_pitch = (
+                -0.42
+                if animal.action == Action.FLEE
+                else (0.18 if alert and not moving else -0.13)
+            )
             part(
                 "body",
                 side * 0.12,
@@ -445,7 +458,30 @@ def life_geometry(
         if animal.sheltered:
             continue
         pose = motion(sim, animal, terrain, elapsed)
-        animal_parts(parts, animal, pose, terrain, sim.time + elapsed)
+        alert = animal.species == Species.RABBIT and (
+            (animal.heard_thump >= 0 and sim.ticks - animal.heard_thump <= 14)
+            or (animal.last_thump >= 0 and sim.ticks - animal.last_thump <= 14)
+        )
+        animal_parts(parts, animal, pose, terrain, sim.time + elapsed, alert=alert)
+    for cell, signal in sim.thumps.items():
+        age = (sim.ticks - signal.tick) * STEP + elapsed
+        if 0.0 <= age < 2.2:
+            fade = 1.0 - age / 2.2
+            cx, cz = sim.habitat.position(cell)
+            radius = 0.45 + age * 1.45
+            for k in range(12):
+                angle = k * (2.0 * pi / 12.0)
+                rx = cx + radius * cos(angle)
+                rz = cz + radius * sin(angle)
+                ry = terrain.surface_height(rx, rz) + 0.06
+                parts["body"].append(
+                    Instance(
+                        (rx, ry, rz),
+                        (0.14 * fade, 0.04 * fade, 0.24 * fade),
+                        (0.86, 0.72, 0.46),
+                        angle,
+                    )
+                )
     draw_meadow_models(parts, sim.pollination, terrain, sim.time + elapsed, elapsed)
     draw_frogs(parts, sim.wetlands, terrain, sim.time + elapsed, elapsed)
     draw_berries_and_hawks(parts, sim.berries, sim.hawks, terrain, sim.time + elapsed, elapsed)

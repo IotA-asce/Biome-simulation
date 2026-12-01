@@ -1131,6 +1131,24 @@ class LifeSimulation:
             self._move(animal, self._choice(strait_dests), Action.ROAM)
             return None
 
+        if rabbit and self.burrows and neighbors and self.rng.random() < 0.42:
+            island = self.habitat.island_ids.get(cell)
+            island_burrows = [
+                b for b in self.burrows if self.habitat.island_ids.get(b) == island
+            ]
+            if island_burrows:
+                nearest = min(
+                    island_burrows,
+                    key=lambda b: abs(b[0] - cell[0]) + abs(b[1] - cell[1]),
+                )
+                dist = abs(nearest[0] - cell[0]) + abs(nearest[1] - cell[1])
+                if 6 <= dist <= 14:
+                    toward = min(
+                        neighbors,
+                        key=lambda t: abs(t[0] - nearest[0]) + abs(t[1] - nearest[1]),
+                    )
+                    self._move(animal, toward, Action.ROAM)
+                    return None
         if not neighbors or self.rng.random() < 0.25:
             animal.action, animal.busy = Action.ROAM, self._range(0.25, 1.20)
             return None
