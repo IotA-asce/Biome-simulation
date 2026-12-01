@@ -368,7 +368,10 @@ class Scene:
         show_fish = underwater or frame.cam_pos[1] < 0
         time = sim.time + elapsed
         self._upload(
-            self.dynamic, life_geometry(sim, terrain, elapsed, underwater=show_fish)
+            self.dynamic,
+            life_geometry(
+                sim, terrain, elapsed, underwater=show_fish, selected=selected
+            ),
         )
         self._camera(frame, time, sim.weather)
         self.program["selected_id"].value = selected or 0

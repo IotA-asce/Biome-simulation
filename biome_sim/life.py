@@ -233,6 +233,8 @@ class Animal:
     clan_name: str = ""
     _elder_noted: bool = False
     _last_fire_tick: int = -200
+    bond_partner_id: int | None = None
+    _last_clash_tick: int = -160
 
     @property
     def variant_name(self) -> str:
@@ -264,25 +266,43 @@ class Animal:
         c = self.traits.coat
         if self.species == Species.RABBIT:
             if c < 0.25:
-                return (0.36, 0.31, 0.29), (0.24, 0.21, 0.19)
-            if c < 0.52:
-                return (0.68, 0.58, 0.46), (0.49, 0.41, 0.31)
-            if c < 0.78:
-                return (0.80, 0.70, 0.52), (0.64, 0.54, 0.38)
-            return (0.89, 0.90, 0.91), (0.74, 0.76, 0.80)
-        if self.species == Species.WOLF:
+                body, back = (0.36, 0.31, 0.29), (0.24, 0.21, 0.19)
+            elif c < 0.52:
+                body, back = (0.68, 0.58, 0.46), (0.49, 0.41, 0.31)
+            elif c < 0.78:
+                body, back = (0.80, 0.70, 0.52), (0.64, 0.54, 0.38)
+            else:
+                body, back = (0.89, 0.90, 0.91), (0.74, 0.76, 0.80)
+        elif self.species == Species.WOLF:
             if c < 0.35:
-                return (0.18, 0.18, 0.20), (0.11, 0.11, 0.13)
-            if c < 0.72:
-                return (0.48, 0.49, 0.51), (0.34, 0.35, 0.38)
-            return (0.84, 0.85, 0.87), (0.68, 0.70, 0.74)
-        if c < 0.22:
-            return (0.25, 0.24, 0.27), (0.17, 0.16, 0.19)
-        if c < 0.55:
-            return (0.67, 0.29, 0.11), (0.54, 0.21, 0.08)
-        if c < 0.82:
-            return (0.75, 0.24, 0.075), (0.62, 0.18, 0.07)
-        return (0.84, 0.57, 0.33), (0.70, 0.45, 0.25)
+                body, back = (0.18, 0.18, 0.20), (0.11, 0.11, 0.13)
+            elif c < 0.72:
+                body, back = (0.48, 0.49, 0.51), (0.34, 0.35, 0.38)
+            else:
+                body, back = (0.84, 0.85, 0.87), (0.68, 0.70, 0.74)
+        else:
+            if c < 0.22:
+                body, back = (0.25, 0.24, 0.27), (0.17, 0.16, 0.19)
+            elif c < 0.55:
+                body, back = (0.67, 0.29, 0.11), (0.54, 0.21, 0.08)
+            elif c < 0.82:
+                body, back = (0.75, 0.24, 0.075), (0.62, 0.18, 0.07)
+            else:
+                body, back = (0.84, 0.57, 0.33), (0.70, 0.45, 0.25)
+        if self.age >= self.lifespan * 0.68:
+            silver = min(0.42, (self.age / max(1.0, self.lifespan) - 0.68) * 1.3)
+            sr, sg, sb = 0.86, 0.88, 0.91
+            body = (
+                body[0] + (sr - body[0]) * silver,
+                body[1] + (sg - body[1]) * silver,
+                body[2] + (sb - body[2]) * silver,
+            )
+            back = (
+                back[0] + (sr - back[0]) * silver,
+                back[1] + (sg - back[1]) * silver,
+                back[2] + (sb - back[2]) * silver,
+            )
+        return body, back
 
     @property
     def sheltered(self) -> bool:
@@ -850,6 +870,32 @@ class LifeSimulation:
                             drama=4,
                             partner_id=prey.id,
                         )
+                    if animal.species == Species.WOLF:
+                        ax, az = animal.cell
+                        packmates = sorted(
+                            (
+                                (hypot(w.cell[0] - ax, w.cell[1] - az), w.id, w)
+                                for w in wolves_by_lineage.get(animal.lineage_id, ())
+                                if w.id != animal.id
+                                and w.id in self.animals
+                                and not w.sheltered
+                                and hypot(w.cell[0] - ax, w.cell[1] - az) <= 5.0
+                            ),
+                            key=lambda item: (item[0], item[1]),
+                        )
+                        if packmates:
+                            sharers = [item[2] for item in packmates[:2]]
+                            for sharer in sharers:
+                                sharer.hunger = max(0.0, sharer.hunger - 0.24)
+                                sharer.weight = min(1.70, sharer.weight + 0.06)
+                                sharer.biography.hunts += 1
+                            self._record_story(
+                                EventKind.PACK_HUNT,
+                                animal,
+                                f"{animal.name} and {sharers[0].name} of {animal.clan_name} shared a pack kill ({prey.name} the {prey.species.value})",
+                                drama=4,
+                                partner_id=sharers[0].id,
+                            )
 
         for mother in due:
             if mother.id in self.animals:
@@ -1185,6 +1231,85 @@ class LifeSimulation:
                 return None
 
         if (
+            wolf
+            and animal.adult
+            and animal.hunger < 0.72
+            and wolves
+            and neighbors
+            and self.ticks - animal._last_clash_tick >= 160
+        ):
+            if wolf_grid is not None:
+                wbx, wbz = cell[0] // 4, cell[1] // 4
+                clash_cands = [
+                    w
+                    for gx in (wbx - 1, wbx, wbx + 1)
+                    for gz in (wbz - 1, wbz, wbz + 1)
+                    for w in wolf_grid.get((gx, gz), ())
+                ]
+            else:
+                clash_cands = wolves
+            rival = next(
+                (
+                    w
+                    for w in clash_cands
+                    if w.id != animal.id
+                    and w.adult
+                    and not w.sheltered
+                    and w.lineage_id != animal.lineage_id
+                    and abs(w.cell[0] - cell[0]) + abs(w.cell[1] - cell[1]) <= 3
+                    and self.ticks - w._last_clash_tick >= 160
+                ),
+                None,
+            )
+            if rival is not None:
+                a_dom = (
+                    animal.traits.size
+                    * (0.65 + 0.35 * animal.traits.boldness)
+                    * (0.70 + 0.30 * animal.stamina)
+                )
+                r_dom = (
+                    rival.traits.size
+                    * (0.65 + 0.35 * rival.traits.boldness)
+                    * (0.70 + 0.30 * rival.stamina)
+                )
+                victor, loser = (
+                    (animal, rival)
+                    if (a_dom, animal.id) >= (r_dom, rival.id)
+                    else (rival, animal)
+                )
+                animal._last_clash_tick = self.ticks
+                rival._last_clash_tick = self.ticks
+                loser.stamina = max(0.15, loser.stamina - 0.14)
+                self._record_story(
+                    EventKind.TERRITORY_CLASH,
+                    victor,
+                    f"{victor.name} ({victor.clan_name}) drove rival {loser.name} ({loser.clan_name}) off territory",
+                    drama=4,
+                    partner_id=loser.id,
+                )
+                victor.busy = max(victor.busy, 0.6)
+                victor.action = Action.CALL
+                if loser is animal:
+                    safest = max(
+                        neighbors,
+                        key=lambda t: hypot(t[0] - victor.cell[0], t[1] - victor.cell[1]),
+                    )
+                    self._move(animal, safest, Action.FLEE)
+                    return None
+                loser.action = Action.FLEE
+                if loser.next_cell is None:
+                    loser_neighbors = self.habitat.land[loser.cell].neighbors
+                    if loser_neighbors:
+                        safest = max(
+                            loser_neighbors,
+                            key=lambda t: hypot(t[0] - victor.cell[0], t[1] - victor.cell[1]),
+                        )
+                        self._move(loser, safest, Action.FLEE)
+                    else:
+                        loser.busy = max(loser.busy, 0.5)
+                return None
+
+        if (
             animal.stamina < (0.60 if animal.action == Action.REST else 0.18)
             and max(animal.hunger, animal.thirst) < 0.89
         ):
@@ -1354,6 +1479,34 @@ class LifeSimulation:
                     self._move(animal, berry_cell, Action.FORAGE)
                     return None
 
+            if wolf and neighbors and wolves:
+                pack_cands = (
+                    wolves_by_lineage.get(animal.lineage_id, ())
+                    if wolves_by_lineage is not None
+                    else [w for w in wolves if w.lineage_id == animal.lineage_id]
+                )
+                hunter = next(
+                    (
+                        w
+                        for w in pack_cands
+                        if w.id != animal.id
+                        and not w.sheltered
+                        and w.action in (Action.HUNT, Action.STALK)
+                        and 2 <= abs(w.cell[0] - cell[0]) + abs(w.cell[1] - cell[1]) <= 12
+                    ),
+                    None,
+                )
+                if hunter is not None:
+                    step_cell = min(
+                        neighbors,
+                        key=lambda n: (
+                            hypot(n[0] - hunter.cell[0], n[1] - hunter.cell[1]),
+                            n == animal.previous_cell,
+                        ),
+                    )
+                    self._move(animal, step_cell, Action.HUNT)
+                    return None
+
             if len(self.habitat.land) >= 400 and animal.hunger >= 0.54 and neighbors:
                 my_island = self.habitat.island_of(cell)
                 scent_target: Cell | None = None
@@ -1410,6 +1563,53 @@ class LifeSimulation:
             animal, occupants, population, species_grid=species_grid
         ):
             return None
+
+        if (
+            not animal.adult
+            and animal.mother_id is not None
+            and neighbors
+            and max(animal.hunger, animal.thirst) < 0.65
+        ):
+            mother = self.animals.get(animal.mother_id)
+            if (
+                mother is not None
+                and not mother.sheltered
+                and self.habitat.island_of(mother.cell) == self.habitat.island_of(cell)
+            ):
+                dist = abs(mother.cell[0] - cell[0]) + abs(mother.cell[1] - cell[1])
+                if 3 <= dist <= 24 and self.rng.random() < 0.72:
+                    toward = min(
+                        neighbors,
+                        key=lambda t: (
+                            hypot(t[0] - mother.cell[0], t[1] - mother.cell[1]),
+                            t == animal.previous_cell,
+                        ),
+                    )
+                    self._move(animal, toward, Action.ROAM)
+                    return None
+
+        if (
+            animal.bond_partner_id is not None
+            and neighbors
+            and max(animal.hunger, animal.thirst) < 0.60
+        ):
+            mate = self.animals.get(animal.bond_partner_id)
+            if (
+                mate is not None
+                and not mate.sheltered
+                and self.habitat.island_of(mate.cell) == self.habitat.island_of(cell)
+            ):
+                dist = abs(mate.cell[0] - cell[0]) + abs(mate.cell[1] - cell[1])
+                if 5 <= dist <= 28 and self.rng.random() < 0.55:
+                    toward = min(
+                        neighbors,
+                        key=lambda t: (
+                            hypot(t[0] - mate.cell[0], t[1] - mate.cell[1]),
+                            t == animal.previous_cell,
+                        ),
+                    )
+                    self._move(animal, toward, Action.ROAM)
+                    return None
 
         if wolf and wolves and neighbors and self.rng.random() < 0.42:
             pack_cands = (
@@ -1871,6 +2071,9 @@ class LifeSimulation:
         mother.mate_traits = father.traits
         mother.mate_generation = father.generation
         mother.mate_id = father.id
+        if mother.species in (Species.FOX, Species.WOLF):
+            mother.bond_partner_id = father.id
+            father.bond_partner_id = mother.id
         for parent in (mother, father):
             parent.next_cell = None
             parent.progress = 0.0

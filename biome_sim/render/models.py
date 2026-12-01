@@ -469,7 +469,12 @@ def animal_parts(
 
 
 def life_geometry(
-    sim: LifeSimulation, terrain: Terrain, elapsed: float, *, underwater: bool = True
+    sim: LifeSimulation,
+    terrain: Terrain,
+    elapsed: float,
+    *,
+    underwater: bool = True,
+    selected: int | None = None,
 ) -> Parts:
     parts: Parts = defaultdict(list)
     for cell, patch in sim.plants.items():
@@ -594,7 +599,76 @@ def life_geometry(
     _draw_salmon(parts, sim, terrain, sim.time + elapsed)
     _draw_snow_tracks(parts, sim, terrain, sim.time + elapsed)
     _draw_atmospherics(parts, sim, terrain, sim.time + elapsed)
+    if selected is not None:
+        _draw_family_rings(parts, sim, terrain, elapsed, selected)
     return parts
+
+
+def _draw_family_rings(
+    parts: Parts,
+    sim: LifeSimulation,
+    terrain: Terrain,
+    elapsed: float,
+    selected: int,
+) -> None:
+    protagonist = sim.animals.get(selected)
+    if protagonist is None or protagonist.sheltered:
+        return
+    spin = (sim.time + elapsed) * 0.45
+    radius = (
+        0.68
+        if protagonist.species == Species.RABBIT
+        else 0.92
+        if protagonist.species == Species.FOX
+        else 1.10
+    )
+    pose = motion(sim, protagonist, terrain, elapsed)
+    for k in range(10):
+        angle = k * (tau / 10.0) + spin
+        rx = pose.x + radius * cos(angle)
+        rz = pose.z + radius * sin(angle)
+        parts["body"].append(
+            Instance(
+                (rx, terrain.surface_height(rx, rz) + 0.045, rz),
+                (0.09, 0.025, 0.14),
+                (0.95, 0.78, 0.28),
+                angle,
+            )
+        )
+    family_ids: list[int] = []
+    seen_ids = {selected}
+    for rel_id in (protagonist.bond_partner_id, protagonist.mother_id):
+        if rel_id is not None and rel_id not in seen_ids:
+            seen_ids.add(rel_id)
+            family_ids.append(rel_id)
+    for other in sim.animals.values():
+        if other.mother_id == selected and other.id not in seen_ids:
+            seen_ids.add(other.id)
+            family_ids.append(other.id)
+    for rel_id in family_ids:
+        fam = sim.animals.get(rel_id)
+        if fam is None or fam.sheltered:
+            continue
+        fam_radius = 0.78 * (
+            0.68
+            if fam.species == Species.RABBIT
+            else 0.92
+            if fam.species == Species.FOX
+            else 1.10
+        )
+        fam_pose = motion(sim, fam, terrain, elapsed)
+        for k in range(6):
+            angle = k * (tau / 6.0) + spin
+            rx = fam_pose.x + fam_radius * cos(angle)
+            rz = fam_pose.z + fam_radius * sin(angle)
+            parts["body"].append(
+                Instance(
+                    (rx, terrain.surface_height(rx, rz) + 0.042, rz),
+                    (0.075, 0.022, 0.11),
+                    (0.36, 0.84, 0.82),
+                    angle,
+                )
+            )
 
 
 def _draw_salmon(
