@@ -90,3 +90,48 @@ def test_story_feed_layout_and_click_hit_testing(monkeypatch) -> None:
         assert drawn == outer
     finally:
         pygame.quit()
+
+
+def test_history_charts_render_wolves_overlay_and_named_legend(monkeypatch) -> None:
+    from biome_sim.observations import Observation
+    from biome_sim.render.history import HistoryView, draw_history
+
+    hab = Habitat(2.2, 0.0, {(0, 0): Ground(3.5, 0.1, 0.55)}, frozenset(), island_ids={(0, 0): 0})
+    sim = LifeSimulation(hab, 2026, populate=False)
+    wolf = sim._add_animal(Species.WOLF, Sex.MALE, (0, 0), adult=True)
+    wolf.biography.hunts = 4
+    history = [
+        Observation(
+            second=10,
+            rabbits=40,
+            foxes=8,
+            ripe_carrots=20,
+            rain=0.0,
+            open_flowers=5,
+            bees_outside=2,
+            fish=10,
+            wolves=4,
+        ),
+        Observation(
+            second=20,
+            rabbits=45,
+            foxes=9,
+            ripe_carrots=22,
+            rain=0.5,
+            open_flowers=8,
+            bees_outside=4,
+            fish=12,
+            wolves=5,
+        ),
+    ]
+
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    pygame.display.init()
+    pygame.font.init()
+    try:
+        font = pygame.font.SysFont(None, 19)
+        screen = pygame.Surface((800, 600), pygame.SRCALPHA)
+        draw_history(screen, font, history, view=HistoryView.LAND, sim=sim)
+        draw_history(screen, font, history, view=HistoryView.EVOLUTION, sim=sim)
+    finally:
+        pygame.quit()
