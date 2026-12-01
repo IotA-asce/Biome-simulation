@@ -21,9 +21,17 @@ from biome_sim.raptors import IslandHawks
 from biome_sim.salmon import SalmonRun
 from biome_sim.scenario import Scenario
 from biome_sim.shore import ShoreDrift
+from biome_sim.story import (
+    EventKind,
+    LandmarkMap,
+    StoryEvent,
+    StoryLog,
+    character_name,
+    clan_name,
+)
 from biome_sim.terrain.terrain import Terrain
 from biome_sim.wetlands import WetlandFrogs
-from biome_sim.weather import SEASON_LENGTH, Condition, Weather, daylight
+from biome_sim.weather import SEASON_LENGTH, Condition, Weather, daylight, season_at
 from biome_sim.wildfire import WildfireField
 
 STEP = 0.125  # Simulated seconds per tick.
@@ -221,6 +229,10 @@ class Animal:
     lineage_id: int = 0
     parent_ids: tuple[int, int] | None = None
     biography: LifeBiography = field(default_factory=LifeBiography)
+    name: str = ""
+    clan_name: str = ""
+    _elder_noted: bool = False
+    _last_fire_tick: int = -200
 
     @property
     def variant_name(self) -> str:
@@ -376,7 +388,10 @@ class LifeSimulation:
         scenario: Scenario = Scenario.NATURAL,
     ):
         self.habitat = habitat
+        self.seed = seed
         self.scenario = scenario
+        self.landmarks = LandmarkMap.from_world(terrain, habitat, seed)
+        self.story = StoryLog()
         self.rng = Mulberry32(seed ^ 0x4C494645)
         self.weather = Weather(seed)
         self.ticks = 0
@@ -469,6 +484,37 @@ class LifeSimulation:
     @property
     def time(self) -> float:
         return self.ticks * STEP
+
+    def _record_story(
+        self,
+        kind: EventKind,
+        animal: Animal,
+        summary: str,
+        *,
+        drama: int = 2,
+        partner_id: int | None = None,
+        cell: Cell | None = None,
+    ) -> None:
+        loc_cell = animal.cell if cell is None else cell
+        x, z = self.habitat.position(loc_cell) if loc_cell in self.habitat.land else (0.0, 0.0)
+        location = self.landmarks.describe(x, z, self.habitat.island_of(loc_cell))
+        self.story.record(
+            StoryEvent(
+                tick=self.ticks,
+                time=self.time,
+                season=season_at(self.time),
+                kind=kind,
+                drama=drama,
+                actor_id=animal.id,
+                actor_name=animal.name or f"#{animal.id}",
+                clan_name=animal.clan_name,
+                species=animal.species.value,
+                location=location,
+                summary=summary,
+                partner_id=partner_id,
+                cell=loc_cell,
+            )
+        )
 
     def _range(self, low: float, high: float) -> float:
         return low + (high - low) * self.rng.random()
@@ -670,6 +716,8 @@ class LifeSimulation:
             lineage_id=cid,
             parent_ids=parent_ids,
             biography=LifeBiography(origin_island=isl),
+            name=character_name(self.seed, self._next_id, species.value),
+            clan_name=clan_name(self.seed, cid, species.value),
         )
         self.clan_species.setdefault(cid, species)
         self.clan_islands.setdefault(cid, set()).add(isl)
@@ -786,6 +834,22 @@ class LifeSimulation:
                     animal.biography.hunts += 1
                     if animal.biography.hunts in (1, 3, 6):
                         animal.biography.note(f"Hunt #{animal.biography.hunts} ({prey.species}) at {int(self.time)}s")
+                    if animal.biography.hunts == 1:
+                        self._record_story(
+                            EventKind.FIRST_HUNT,
+                            animal,
+                            f"{animal.name} the {animal.species.value} made a first kill ({prey.name} the {prey.species.value})",
+                            drama=3,
+                            partner_id=prey.id,
+                        )
+                    elif prey.species == Species.FOX or animal.biography.hunts in (3, 6, 10):
+                        self._record_story(
+                            EventKind.APEX_HUNT,
+                            animal,
+                            f"{animal.name} of {animal.clan_name} brought down {prey.name} the {prey.species.value} (hunt #{animal.biography.hunts})",
+                            drama=4,
+                            partner_id=prey.id,
+                        )
 
         for mother in due:
             if mother.id in self.animals:
@@ -864,6 +928,8 @@ class LifeSimulation:
         if score >= 4:
             entry = {
                 "id": animal.id,
+                "name": animal.name,
+                "clan_name": animal.clan_name,
                 "species": animal.species.value,
                 "variant": animal.variant_name,
                 "generation": animal.generation,
@@ -881,6 +947,13 @@ class LifeSimulation:
             self.notable_history.sort(key=lambda item: (-int(item["score"]), int(item["id"])))
             if len(self.notable_history) > 12:
                 self.notable_history.pop()
+        if score >= 3 or animal.generation >= 3 or animal._elder_noted:
+            self._record_story(
+                EventKind.PASSING,
+                animal,
+                f"{animal.name} of {animal.clan_name} passed from {cause.value} at age {animal.age:.0f}s with {animal.biography.offspring} offspring",
+                drama=5 if score >= 8 else 4,
+            )
         if (
             animal.species == Species.RABBIT
             and cause != Death.PREDATION
@@ -902,6 +975,15 @@ class LifeSimulation:
         size_cost = 0.90 + 0.14 * animal.traits.size
         vision_cost = 1.0 + 0.05 * max(0.0, animal.traits.vision - 1.0)
         animal.age += STEP
+        if not animal._elder_noted and animal.age >= animal.lifespan * 0.72:
+            animal._elder_noted = True
+            if animal.biography.score() >= 2:
+                self._record_story(
+                    EventKind.ELDER_MILESTONE,
+                    animal,
+                    f"{animal.name} reached elderhood in {animal.clan_name} (gen {animal.generation})",
+                    drama=3,
+                )
         animal.hunger += (
             STEP
             * rules.hunger_per_second
@@ -970,6 +1052,13 @@ class LifeSimulation:
                     animal.biography.crossings += 1
                     self.clan_islands.setdefault(animal.lineage_id, set()).add(new_island)
                     animal.biography.note(f"Crossed to Island {new_island + 1} at {int(self.time)}s")
+                    via = "winter ice bridge" if self._seasonal_frost() >= 0.42 else "shallow strait"
+                    self._record_story(
+                        EventKind.STRAIT_CROSSING,
+                        animal,
+                        f"{animal.name} of {animal.clan_name} crossed a {via} to Outer Isle {new_island + 1}",
+                        drama=5,
+                    )
         else:
             animal.stamina = min(
                 1.0, animal.stamina + STEP * 0.15 * animal.traits.stamina
@@ -1047,6 +1136,14 @@ class LifeSimulation:
                     neighbors,
                     key=lambda t: hypot(t[0] - fire[0], t[1] - fire[1]),
                 )
+                if self.ticks - animal._last_fire_tick >= 160:
+                    animal._last_fire_tick = self.ticks
+                    self._record_story(
+                        EventKind.WILDFIRE_FLIGHT,
+                        animal,
+                        f"{animal.name} fled ahead of a wildfire flame front",
+                        drama=4,
+                    )
                 self._move(animal, safest, Action.FLEE)
                 return None
         if rabbit and self._avoid_foxes(
@@ -1737,6 +1834,13 @@ class LifeSimulation:
                 animal.biography.escapes += 1
                 if animal.biography.escapes in (1, 5):
                     animal.biography.note(f"Burrow escape #{animal.biography.escapes} at {int(self.time)}s")
+                if animal.biography.escapes in (1, 3, 5):
+                    self._record_story(
+                        EventKind.CLOSE_ESCAPE,
+                        animal,
+                        f"{animal.name} bolted down a warren burrow just ahead of pursuit",
+                        drama=3,
+                    )
                 return True
             if direction is not None and animal.stamina > 0.10:
                 self._move(animal, direction, Action.SEEK_BURROW)
@@ -1774,6 +1878,14 @@ class LifeSimulation:
             parent.cooldown = rules.breeding_interval
             parent.busy = 1.5
             parent.action = Action.COURT
+        if mother.species in (Species.WOLF, Species.FOX) or mother.biography.score() >= 2:
+            self._record_story(
+                EventKind.MATE_BOND,
+                mother,
+                f"{mother.name} paired with {father.name} ({father.clan_name})",
+                drama=2,
+                partner_id=father.id,
+            )
 
     def _birth(self, mother: Animal, living: int) -> int:
         father_traits = mother.mate_traits
@@ -1839,5 +1951,12 @@ class LifeSimulation:
         if count and at_nursery:
             self.stats.burrow_litters += 1
         self.stats.births[mother.species] += count
+        if count and (child_gen >= 2 or mother.biography.score() >= 3 or at_den):
+            self._record_story(
+                EventKind.BIRTH,
+                mother,
+                f"{mother.name} raised {count} {'kit' if count == 1 else 'kits'} of gen {child_gen} in {mother.clan_name}",
+                drama=3 if mother.biography.score() >= 4 else 2,
+            )
         mother.hunger = min(0.96, mother.hunger + 0.09)
         return count
