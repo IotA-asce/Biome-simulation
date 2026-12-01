@@ -530,7 +530,10 @@ class LifeSimulation:
         self.wetlands.step(STEP, warmth, self.weather.rain, light)
         self.pollination.step(STEP, warmth, moisture_offset, self.weather.rain, light)
         if self.aquatic is not None:
-            self.aquatic.step(STEP, self.time, light, warmth)
+            threats = (
+                self.coastal.diving_positions() if self.coastal is not None else ()
+            )
+            self.aquatic.step(STEP, self.time, light, warmth, threats=threats)
             self.shore.step(
                 self.time, self.weather.rain, self.aquatic.losses, self.carrion
             )

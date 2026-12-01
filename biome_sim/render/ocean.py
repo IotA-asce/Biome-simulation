@@ -19,19 +19,21 @@ def draw_fish_models(
     for index, school in enumerate(life.schools):
         color = COLORS[index % len(COLORS)]
         x, _, z = school.anchor
-        for blade in range(7):
+        for blade in range(11):
             angle = blade * 2.4
-            px, pz = x + sin(angle) * 1.5, z + cos(angle) * 1.5
+            dist = 1.4 + (blade % 3) * 0.95
+            px, pz = x + sin(angle) * dist, z + cos(angle) * dist
             floor = life.terrain.surface_height(px, pz)
-            height = 0.32 + 0.62 * school.algae
-            if floor < -3:
+            height = 0.36 + 0.68 * school.algae
+            if floor < -2.4:
+                sway = 0.28 + 0.09 * sin(time * 1.4 + blade)
                 parts["cone"].append(
                     Instance(
                         (px, floor + height * 0.65, pz),
-                        (0.073, height, 0.115),
-                        (0.13, 0.42, 0.26),
+                        (0.078, height, 0.12),
+                        (0.13, 0.44, 0.27),
                         angle,
-                        0.31,
+                        sway,
                     )
                 )
         for fish in school.fish:
@@ -42,11 +44,15 @@ def draw_fish_models(
                 x, z = fish.x, fish.z
                 floor = life.terrain.surface_height(x, z)
             y = max(floor + 0.43, min(-0.28, fish.y + fish.vy * elapsed))
-            yaw = atan2(fish.vx, fish.vz)
-            pitch = atan2(fish.vy, max(0.36, hypot(fish.vx, fish.vz))) * 0.45
+            horiz_speed = hypot(fish.vx, fish.vz)
+            total_speed = hypot(horiz_speed, fish.vy)
+            yaw = atan2(fish.vx, fish.vz) if horiz_speed > 0.05 else fish.id * 1.7
+            pitch = atan2(fish.vy, max(0.36, horiz_speed)) * 0.55
             sy, cy = sin(yaw), cos(yaw)
             size = 0.62 + 0.38 * min(1, fish.age / 24)
-            swing = 0.14 * sin(time * 9.6 + fish.id * 2.2)
+            freq = 6.4 + total_speed * 2.6
+            amp = 0.11 + min(0.14, total_speed * 0.03)
+            swing = amp * sin(time * freq + fish.id * 2.2)
             parts["body"].append(
                 Instance(
                     (x, y, z),
