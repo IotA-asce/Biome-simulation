@@ -42,7 +42,17 @@ from biome_sim.render.story_ui import (
 )
 from biome_sim.scenario import Scenario
 from biome_sim.soundscape import Soundscape
+from biome_sim.story import format_markdown_chronicle
 from biome_sim.vegetation.vegetation import VegetationField
+
+
+def export_live_chronicle(
+    sim: LifeSimulation, seed: int, directory: Path = Path("chronicles")
+) -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f"chronicle_seed{seed}_{int(sim.time)}s.md"
+    path.write_text(format_markdown_chronicle(sim, seed), encoding="utf-8")
+    return path
 
 
 def _colony_target(colony: Colony) -> tuple[float, float, float]:
@@ -156,7 +166,7 @@ def _run(
     tracked_school: int | None = None
     colony_cursor = -1
     tracked_colony: Colony | None = None
-    hawk_cursor = wolf_cursor = -1
+    hawk_cursor = wolf_cursor = landmark_cursor = -1
     tracked_hawk: Hawk | None = None
     director = StoryDirector()
     story_feed_visible = True
@@ -217,7 +227,7 @@ def _run(
                     scene.load_world(terrain, vegetation, life)
                     selected, following, elapsed = None, False, 0.0
                     hive_cursor = school_cursor = colony_cursor = pool_cursor = -1
-                    hawk_cursor = wolf_cursor = -1
+                    hawk_cursor = wolf_cursor = landmark_cursor = -1
                     tracked_school = tracked_colony = tracked_hawk = focused_pool = None
                     underwater = False
                     overview = None
@@ -289,6 +299,28 @@ def _run(
                         notice_time = 1.8
                 elif key == pygame.K_F12:
                     screenshot_pending = True
+                elif key == pygame.K_q and life.landmarks.landmarks:
+                    director.active = False
+                    tracked_school = tracked_colony = tracked_hawk = focused_pool = selected = None
+                    following = underwater = False
+                    landmark_cursor = (landmark_cursor + 1) % len(life.landmarks.landmarks)
+                    lm = life.landmarks.landmarks[landmark_cursor]
+                    cam.target = (
+                        lm.x,
+                        max(1.0, terrain.surface_height(lm.x, lm.z) + 1.8),
+                        lm.z,
+                    )
+                    cam.distance = 36.0 if lm.kind == "peak" else 24.0
+                    cam.pitch = 0.36
+                    notice = f"Landmark: {lm.name} ({lm.kind})"
+                    notice_time = 4.0
+                elif key == pygame.K_F9:
+                    try:
+                        out_path = export_live_chronicle(life, seed)
+                        notice = f"Chronicle saved: {out_path}"
+                    except OSError:
+                        notice = "Could not save chronicle"
+                    notice_time = 4.0
                 elif key == pygame.K_b and life.pollination.hives:
                     director.active = False
                     tracked_school = tracked_colony = tracked_hawk = focused_pool = None
