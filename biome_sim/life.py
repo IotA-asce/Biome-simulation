@@ -28,7 +28,7 @@ from biome_sim.wildfire import WildfireField
 
 STEP = 0.125  # Simulated seconds per tick.
 BURROW_CAPACITY = 3
-FOX_BREEDING_WEIGHT = 1.03
+FOX_BREEDING_WEIGHT = 0.98
 WOLF_BREEDING_WEIGHT = 1.02
 NEWBORN_SHELTER_SECONDS = 5.0
 THUMP_TICKS = round(1.875 / STEP)
@@ -149,7 +149,7 @@ RULES = {
         5.4, 0.0075, 0.0, 22.0, (155.0, 335.0), 12.0, 35.0, 360
     ),
     Species.FOX: SpeciesRules(
-        6.8, 0.0070, 0.0060, 34.0, (220.0, 440.0), 20.0, 55.0, 36
+        6.8, 0.0056, 0.0060, 34.0, (220.0, 440.0), 20.0, 42.0, 36
     ),
     Species.WOLF: SpeciesRules(
         7.3, 0.0040, 0.0042, 30.0, (380.0, 680.0), 16.0, 36.0, 20
@@ -1045,7 +1045,7 @@ class LifeSimulation:
             if fire is not None:
                 safest = max(
                     neighbors,
-                    key=lambda t: abs(t[0] - fire[0]) + abs(t[1] - fire[1]),
+                    key=lambda t: hypot(t[0] - fire[0], t[1] - fire[1]),
                 )
                 self._move(animal, safest, Action.FLEE)
                 return None
@@ -1074,15 +1074,15 @@ class LifeSimulation:
                 (
                     w
                     for w in wolf_cands
-                    if w.action == Action.HUNT
-                    and abs(w.cell[0] - cell[0]) + abs(w.cell[1] - cell[1]) <= 2
+                    if not w.sheltered
+                    and abs(w.cell[0] - cell[0]) + abs(w.cell[1] - cell[1]) <= 3
                 ),
                 None,
             )
             if nearby_wolf is not None:
                 safest = max(
                     neighbors,
-                    key=lambda t: abs(t[0] - nearby_wolf.cell[0]) + abs(t[1] - nearby_wolf.cell[1]),
+                    key=lambda t: hypot(t[0] - nearby_wolf.cell[0], t[1] - nearby_wolf.cell[1]),
                 )
                 self._move(animal, safest, Action.FLEE)
                 return None
@@ -1184,10 +1184,18 @@ class LifeSimulation:
                     return None
 
             frost = self._seasonal_frost()
-            rabbit_floor = max(22, min(55, len(self.plants) // 32))
-            fox_floor = max(8, min(14, len(self.plants) // 120))
+            rabbit_floor = max(28, min(70, len(self.plants) // 24))
+            fox_floor = max(16, min(22, len(self.plants) // 75))
             can_hunt_rabbits = (not wolf) or population[Species.RABBIT] > rabbit_floor or animal.hunger >= 0.84
-            can_hunt_foxes = wolf and animal.hunger >= 0.72 and population[Species.FOX] >= fox_floor
+            if (
+                not wolf
+                and len(self.habitat.land) >= 400
+                and population[Species.RABBIT] < 36
+                and self.berries.total_ripe > 0
+                and animal.hunger < 0.72
+            ):
+                can_hunt_rabbits = False
+            can_hunt_foxes = wolf and animal.hunger >= 0.80 and population[Species.FOX] >= fox_floor
 
             def senses_prey(target: Cell) -> bool:
                 dist = abs(cell[0] - target[0]) + abs(cell[1] - target[1])
@@ -1234,19 +1242,68 @@ class LifeSimulation:
                     self._move(animal, prey_route, Action.HUNT)
                     return None
 
-            if not wolf and self.berries.bushes and animal.hunger >= 0.48:
+            if not wolf and self.berries.bushes and animal.hunger >= 0.42:
                 berry_cell = self._route(
                     cell,
                     6,
                     lambda t: t in self.berries.bushes and self.berries.bushes[t].berries > 0,
                 )
                 if berry_cell == cell and self.berries.harvest(cell):
-                    animal.hunger = max(0.0, animal.hunger - 0.25)
-                    animal.weight = min(1.70, animal.weight + 0.03)
+                    animal.hunger = max(0.0, animal.hunger - 0.34)
+                    animal.weight = min(1.70, animal.weight + 0.06)
                     animal.action, animal.busy = Action.EAT, 1.1
                     return None
                 if berry_cell is not None:
                     self._move(animal, berry_cell, Action.FORAGE)
+                    return None
+
+            if len(self.habitat.land) >= 400 and animal.hunger >= 0.54 and neighbors:
+                my_island = self.habitat.island_of(cell)
+                scent_target: Cell | None = None
+                scent_action = Action.HUNT
+                best_dist = 64.0
+                if can_hunt_rabbits:
+                    if species_grid is not None:
+                        sbx, sbz = cell[0] // 8, cell[1] // 8
+                        rb_cands = [
+                            o
+                            for gx in range(sbx - 8, sbx + 9)
+                            for gz in range(sbz - 8, sbz + 9)
+                            for o in species_grid.get((Species.RABBIT, gx, gz), ())
+                        ]
+                    else:
+                        rb_cands = [
+                            o for o in self.animals.values() if o.species == Species.RABBIT
+                        ]
+                    for target_prey in rb_cands:
+                        if (
+                            target_prey.sheltered
+                            or target_prey.id not in self.animals
+                            or self.habitat.island_of(target_prey.cell) != my_island
+                        ):
+                            continue
+                        d = hypot(target_prey.cell[0] - cell[0], target_prey.cell[1] - cell[1])
+                        if d <= best_dist:
+                            best_dist = d
+                            scent_target = target_prey.cell
+                if not wolf and self.berries.bushes:
+                    for bcell, bush in self.berries.bushes.items():
+                        if bush.berries <= 0 or self.habitat.island_of(bcell) != my_island:
+                            continue
+                        d = hypot(bcell[0] - cell[0], bcell[1] - cell[1])
+                        if d <= 48.0 and d < best_dist:
+                            best_dist = d
+                            scent_target = bcell
+                            scent_action = Action.FORAGE
+                if scent_target is not None:
+                    step_cell = min(
+                        neighbors,
+                        key=lambda n: (
+                            hypot(n[0] - scent_target[0], n[1] - scent_target[1]),
+                            n == animal.previous_cell,
+                        ),
+                    )
+                    self._move(animal, step_cell, scent_action)
                     return None
 
         if self._seek_birth_site(animal, occupants):
@@ -1307,6 +1364,34 @@ class LifeSimulation:
             animal.action, animal.busy = Action.ROAM, self._range(0.25, 1.20)
             return None
         onward = [target for target in neighbors if target != animal.previous_cell]
+        if (
+            len(self.habitat.land) >= 400
+            and self.habitat.land[cell].elevation > 20.0
+            and self.rng.random() < 0.65
+        ):
+            downhill = min(
+                onward or neighbors,
+                key=lambda n: self.habitat.land[n].elevation,
+            )
+            if self.habitat.land[downhill].elevation < self.habitat.land[cell].elevation:
+                self._move(animal, downhill, Action.ROAM)
+                return None
+        if (
+            onward
+            and animal.previous_cell is not None
+            and animal.previous_cell != cell
+            and self.rng.random() < 0.64
+        ):
+            pdx = cell[0] - animal.previous_cell[0]
+            pdz = cell[1] - animal.previous_cell[1]
+            forward = [
+                target
+                for target in onward
+                if (target[0] - cell[0]) * pdx + (target[1] - cell[1]) * pdz > 0
+            ]
+            if forward:
+                self._move(animal, self._choice(forward), Action.ROAM)
+                return None
         self._move(animal, self._choice(onward or neighbors), Action.ROAM)
         return None
 
@@ -1318,12 +1403,12 @@ class LifeSimulation:
     ) -> Animal | None:
         cell = predator.cell
         wolf = predator.species == Species.WOLF
-        rabbit_floor = max(22, min(55, len(self.plants) // 32))
-        fox_floor = max(8, min(14, len(self.plants) // 120))
+        rabbit_floor = max(28, min(70, len(self.plants) // 24))
+        fox_floor = max(16, min(22, len(self.plants) // 75))
         can_fox = (
             wolf
             and population is not None
-            and predator.hunger >= 0.72
+            and predator.hunger >= 0.80
             and population[Species.FOX] >= fox_floor
         )
         can_rabbit = (
@@ -1332,6 +1417,15 @@ class LifeSimulation:
             or population[Species.RABBIT] > rabbit_floor
             or predator.hunger >= 0.84
         )
+        if (
+            not wolf
+            and len(self.habitat.land) >= 400
+            and population is not None
+            and population[Species.RABBIT] < 36
+            and self.berries.total_ripe > 0
+            and predator.hunger < 0.72
+        ):
+            can_rabbit = False
         for target in (cell, *self.habitat.land[cell].neighbors):
             for prey in occupants.get(target, ()):
                 if prey.sheltered:
@@ -1364,6 +1458,63 @@ class LifeSimulation:
         cell = animal.cell
         fox = animal.species in (Species.FOX, Species.WOLF)
         mate_radius = 21 if fox else 9
+
+        def _long_range_mate_step() -> bool:
+            neighbors = self.habitat.land[cell].neighbors
+            if not neighbors or len(self.habitat.land) < 400:
+                return False
+            low_density = (
+                (animal.species == Species.FOX and population[Species.FOX] <= 24)
+                or (animal.species == Species.WOLF and population[Species.WOLF] <= 14)
+                or (animal.species == Species.RABBIT and population[Species.RABBIT] <= 45)
+            )
+            if not low_density:
+                return False
+            my_island = self.habitat.island_of(cell)
+            if species_grid is not None:
+                sbx, sbz = cell[0] // 8, cell[1] // 8
+                r_buck = 8
+                cands = [
+                    o
+                    for gx in range(sbx - r_buck, sbx + r_buck + 1)
+                    for gz in range(sbz - r_buck, sbz + r_buck + 1)
+                    for o in species_grid.get((animal.species, gx, gz), ())
+                ]
+            else:
+                cands = [o for o in self.animals.values() if o.species == animal.species]
+            best: Animal | None = None
+            best_dist = 65.0
+            for other in cands:
+                if (
+                    other.id == animal.id
+                    or other.sex == animal.sex
+                    or not other.receptive
+                    or other.busy > 0
+                    or other.id not in self.animals
+                    or self.habitat.island_of(other.cell) != my_island
+                ):
+                    continue
+                female, male = (
+                    (other, animal) if other.sex == Sex.FEMALE else (animal, other)
+                )
+                if male.hunger >= 0.55 + female.traits.sociability * 0.10:
+                    continue
+                dist = hypot(other.cell[0] - cell[0], other.cell[1] - cell[1])
+                if dist <= best_dist:
+                    best_dist = dist
+                    best = other
+            if best is None:
+                return False
+            step_cell = min(
+                neighbors,
+                key=lambda n: (
+                    hypot(n[0] - best.cell[0], n[1] - best.cell[1]),
+                    n == animal.previous_cell,
+                ),
+            )
+            self._move(animal, step_cell, Action.MATE)
+            return True
+
         if species_grid is not None:
             sbx, sbz = cell[0] // 8, cell[1] // 8
             r_buck = (mate_radius + 7) // 8
@@ -1377,7 +1528,7 @@ class LifeSimulation:
                 for gz in range(sbz - r_buck, sbz + r_buck + 1)
                 for o in species_grid.get((animal.species, gx, gz), ())
             ):
-                return False
+                return _long_range_mate_step()
 
         def partner_at(target: Cell) -> Animal | None:
             for other in occupants.get(target, ()):
@@ -1417,7 +1568,7 @@ class LifeSimulation:
             cell, 21 if fox else 9, lambda target: partner_at(target) is not None
         )
         if route is None:
-            return False
+            return _long_range_mate_step()
         self._move(animal, route, Action.MATE)
         return True
 
@@ -1561,10 +1712,10 @@ class LifeSimulation:
         if not threats and animal.action != Action.SEEK_BURROW:
             return False
 
-        def danger_distance(target: Cell) -> int:
+        def danger_distance(target: Cell) -> float:
             return min(
-                (abs(target[0] - c) + abs(target[1] - r) for c, r in threats),
-                default=10,
+                (hypot(target[0] - c, target[1] - r) for c, r in threats),
+                default=10.0,
             )
 
         safe_steps = {
