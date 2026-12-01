@@ -526,9 +526,47 @@ def life_geometry(
         draw_coastal_birds(parts, sim.coastal, sim.time + elapsed, elapsed)
     _draw_ice_straits(parts, sim, sim.time + elapsed)
     _draw_wildfires(parts, sim, terrain, sim.time + elapsed)
+    _draw_salmon(parts, sim, terrain, sim.time + elapsed)
     _draw_snow_tracks(parts, sim, terrain, sim.time + elapsed)
     _draw_atmospherics(parts, sim, terrain, sim.time + elapsed)
     return parts
+
+
+def _draw_salmon(
+    parts: Parts, sim: LifeSimulation, terrain: Terrain, time: float
+) -> None:
+    if not sim.salmon.fish or not sim.salmon.segments:
+        return
+    for salmon in sim.salmon.fish:
+        lx, lz, hx, hz = sim.salmon.segments[salmon.segment_index]
+        sx, sz = sim.salmon.position_of(salmon)
+        yaw = atan2(hx - lx, hz - lz)
+        leap = salmon.leap_height(time)
+        sy = terrain.surface_height(sx, sz) + 0.14 + leap
+        pitch = -0.55 * cos(time * 3.4 + salmon.leap_phase) if leap > 0.02 else 0.0
+        parts["body"].append(
+            Instance((sx, sy, sz), (0.11, 0.14, 0.36), (0.76, 0.25, 0.22), yaw, pitch)
+        )
+        parts["cone"].append(
+            Instance(
+                (sx - sin(yaw) * 0.34, sy - 0.02, sz - cos(yaw) * 0.34),
+                (0.08, 0.18, 0.12),
+                (0.72, 0.78, 0.82),
+                yaw,
+                1.57,
+            )
+        )
+        if 0.02 < leap < 0.25 and terrain.surface_height(sx, sz) < 0.85:
+            water_y = terrain.surface_height(sx, sz) + 0.06
+            for k in range(4):
+                a = k * 1.5708 + salmon.id * 0.7
+                parts["body"].append(
+                    Instance(
+                        (sx + 0.28 * cos(a), water_y, sz + 0.28 * sin(a)),
+                        (0.07, 0.03, 0.07),
+                        (0.76, 0.90, 0.94),
+                    )
+                )
 
 
 def _draw_wildfires(

@@ -18,6 +18,7 @@ from biome_sim.observations import HISTORY_SECONDS, SAMPLE_SECONDS, Observation
 from biome_sim.pollination import Bloom, Pollination
 from biome_sim.rainwater import RainPools
 from biome_sim.raptors import IslandHawks
+from biome_sim.salmon import SalmonRun
 from biome_sim.scenario import Scenario
 from biome_sim.shore import ShoreDrift
 from biome_sim.terrain.terrain import Terrain
@@ -422,6 +423,7 @@ class LifeSimulation:
         self.wildfire = WildfireField(
             habitat, seed, ignite_early=(scenario == Scenario.WILDFIRE)
         )
+        self.salmon = SalmonRun(terrain if populate else None, habitat, seed)
         self.hawks = (
             IslandHawks(terrain, habitat, seed, populate=populate and scenario != Scenario.NO_HAWKS)
             if populate
@@ -704,6 +706,7 @@ class LifeSimulation:
             )
         if self.coastal is not None:
             self.coastal.step(STEP, self.time, light, self.weather.rain)
+        self.salmon.step(STEP, self.time)
         population: Counter[Species] = Counter()
         occupants: dict[Cell, list[Animal]] = defaultdict(list)
         due: list[Animal] = []
@@ -1066,6 +1069,20 @@ class LifeSimulation:
                 animal.weight = min(1.70, animal.weight + 0.16)
                 animal.action, animal.busy = Action.EAT, 2.2 if wolf else 2.0
                 return prey
+            if (
+                animal.hunger >= 0.48
+                and self.salmon.fish
+                and (
+                    cell in self.habitat.freshwater
+                    or any(n in self.habitat.freshwater for n in neighbors)
+                )
+            ):
+                px, pz = self.habitat.position(cell)
+                if self.salmon.try_catch_near(px, pz):
+                    animal.hunger = max(0.0, animal.hunger - 0.42)
+                    animal.weight = min(1.70, animal.weight + 0.12)
+                    animal.action, animal.busy = Action.EAT, 1.8
+                    return None
 
             if animal.urge >= 0.70 and animal.hunger < 0.56 and animal.thirst < 0.56:
                 looking_for_mate = True
