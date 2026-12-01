@@ -122,6 +122,12 @@ Starting populations settle across connected archipelagos linked by seasonal sha
 - **Dynamic Sky, Winter Night Aurora & Camera-Centered Atmospherics (`render/shaders.py`, `scene.py`, `models.py`)**: Adds warm golden-hour horizon scatter, shimmering green-to-violet Winter Night Aurora Borealis curtains (`frost > 0.15`), and camera-centered snow/autumn leaf/firefly effects (`focus_xz`).
 - **Interactive Feed, Cinema Mode & Chart Polish (`render/story_ui.py`, `history.py`, `app.py`)**: Click any Chronicle feed row to follow its character, press `E` for unobstructed Cinema mode or `F12` to export PNG screenshots into `screenshots/`, and view both foxes and wolves on the `Land` chart alongside named `Genetics` Legends and active clan counts.
 
+## Chapter 6: Seasonal Pelage Molt, Storm Lightning/Thunder & Chronicle Export
+
+- **Seasonal Pelage Molt, Juvenile Proportions & Expressive Poses (`render/models.py`)**: Winter fur coats bleach toward Arctic-white winter plumage across rabbits, foxes, and wolves as frost settles; juveniles render with larger proportional heads and ears (`1 + 0.16*youth` / `1 + 0.20*youth`), howling wolves lift their snouts skyward during daytime `Action.CALL`, courting adults wag tails, and burning wildfires throw glowing golden-orange ember sparks above the smoke plumes.
+- **Lightning Sky Flashes & Procedural Thunder (`weather.py`, `render/shaders.py`, `scene.py`, `soundscape.py`)**: Adds double-pulse `lightning_intensity` storm flashes illuminating both the OpenGL terrain shader and sky dome, paired with procedural rolling low-frequency thunder bursts in `soundscape.py`.
+- **Markdown Chronicle Export (`story.py`, `main.py`)**: Export any simulation run's Ecological Snapshot, Named Landmarks, Protagonist Saga, and Dominant Clan Family Tree directly to Markdown with `--export-chronicle FILE`.
+
 ---
 
 ## Replay, Bookmarks & Controlled Scenarios
@@ -134,6 +140,7 @@ Jump straight to any simulated second (paused in the 3D viewer, as headless JSON
 .venv/bin/python main.py --seed 2026 --at 1800 --chronicle
 .venv/bin/python main.py --seed 2026 --at 600 --story
 .venv/bin/python main.py --seed 2026 --at 600 --family
+.venv/bin/python main.py --seed 2026 --at 600 --export-chronicle chronicle_2026.md
 ```
 
 Press `F5` inside the viewer to save a bookmark under `replays/` (capturing seed, tick, scenario, camera pose, and selected animal) and reopen or inspect it later:
@@ -192,11 +199,12 @@ Isolate specific ecological dependencies with `--scenario`:
 
 Final pre-Episode-2 60-minute regression (`28,800` ticks across Seeds 1–16, `natural`): `fish=16/16` (46.9), `birds=15/16` (16.9), `rabbits=14/16` (112.9), `foxes=9/16` (6.8), `wolves=11/16` (4.5), `hawks=16/16` (2.0), `frogs=16/16`, `bees=16/16`, `salmon_caught=174`.
 
-### Chapter 4 & 5 Multi-Seed Story & Ecology Audits (`natural`)
+### Chapter 4–6 Multi-Seed Story & Endurance Audits (`natural`)
 
 - **Chapter 4 · 16-Seed 30-Minute Audit (`t=1,800s`, Seeds 1–16)**: `rabbits=16/16` (mean `307.7`), `foxes=14/16` (mean `27.0`), `wolves=16/16` (mean `16.0`), `hawks=16/16` (mean `4.7`), `bees=16/16` (mean `66.8`), `frogs=10/16` (mean `7.4`), `fish=16/16` (mean `77.4`), `birds=16/16` (mean `47.4`), all 8 species alive on `9/16` seeds. Mean emergent story activity per run: `12.4` wolf pack hunts, `30.2` territory clashes, `217.7` mate bonds, `201.5` births, `201.4` elder milestones, `1,375.0` coastal bird migrations, mean `max_gen=19.4`, `8.4` active clans. Serial 30m seed `2026` runtime: `63.37s`.
 - **Chapter 5 · 16-Seed 30-Minute Wetland & Coexistence Audit (`t=1,800s`, Seeds 1–16)**: `rabbits=16/16` (mean `327.6`), `foxes=14/16` (mean `30.1`), `wolves=15/16` (mean `17.3`), `hawks=16/16` (mean `4.7`), `bees=16/16` (mean `66.6`), `frogs=16/16` (mean `27.8`), `fish=16/16` (mean `77.4`), `birds=16/16` (mean `47.4`), with **all 8 species alive on `14/16` seeds**.
 - **Chapter 5 · 4-Seed 60-Minute Audit (`t=3,600s`, Seeds 1, 7, 42, 2026)**: Frogs survive on `4/4` seeds (`33, 21, 19, 29`), lineages reach generation `35–37`, and Seeds `1` & `42` sustain all 8 species simultaneously after one full simulated hour. Serial 30m seed `2026` runtime: `54.40s`.
+- **Chapter 6 · 16-Seed 2-Hour Endurance Audit (`t=7,200s`, `57,600` ticks, Seeds 1–16)**: `rabbits=16/16` (mean `342.8`), `foxes=13/16` (mean `28.6`), `wolves=13/16` (mean `16.2`), `hawks=16/16` (mean `4.7`), `bees=16/16` (mean `68.6`), `frogs=15/16` (mean `26.7`), `fish=13/16` (mean `24.9`), `birds=12/16` (mean `26.0`), with **all 8 species alive on `8/16` seeds** (`Seeds 1, 2, 4, 6, 11, 12, 15, 16`) after two full simulated hours, mean `max_gen=71.5` (peaking at generation `76`), mean `4.1` surviving clans, `13.4` island crossings, and `6,649.0` coastal bird migrations.
 
 ---
 
@@ -241,7 +249,7 @@ biome_sim/
 └── render/             # ModernGL shaders, instanced models, camera & HUD overlays
 ```
 
-Run the test suite (159 tests covering deterministic replay, Story Engine, social bonds, Story Director UI, braided rivers, seasonal migrations, static world props, wetland resilience, Winter Night Aurora & golden-hour sky, Cinema/screenshot/feed interactions, 3D boids, heritable genetics, hawks, wolves, warren sentinels, ice straits, wildfires, salmon runs, founding clans, atmospherics, soundscape, CLI chronicles/stories/family trees, and scenarios):
+Run the test suite (162 tests covering deterministic replay, Story Engine, social bonds, Story Director UI, braided rivers, seasonal migrations, static world props, wetland resilience, Winter Night Aurora & golden-hour sky, Cinema/screenshot/feed interactions, seasonal winter pelage molt, storm lightning/thunder, Markdown chronicle export, 3D boids, heritable genetics, hawks, wolves, warren sentinels, ice straits, wildfires, salmon runs, founding clans, atmospherics, soundscape, CLI chronicles/stories/family trees, and scenarios):
 
 ```bash
 .venv/bin/python -m pip install -r requirements-dev.txt
