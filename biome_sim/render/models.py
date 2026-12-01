@@ -137,7 +137,7 @@ def animal_parts(
 ) -> None:
     adult_size = 0.60 + 0.40 * min(1.0, animal.age / RULES[animal.species].adult_age)
     rabbit = animal.species == Species.RABBIT
-    size = adult_size * (0.85 if rabbit else 1.22)
+    size = adult_size * animal.traits.size * (0.85 if rabbit else 1.22)
     horizontal_swell = 1.0 + (0.55 * max(0, animal.weight - 1.0) if not rabbit else 0.0)
     ground = terrain.surface_height(pose.x, pose.z)
     y0 = ground + pose.rise
@@ -147,12 +147,11 @@ def animal_parts(
     if moving and not rabbit:
         chase = max(0.0, pose.gait)
         y0 += 0.065 * size * chase * sin(2 * pi * pose.distance / (1.02 * size)) ** 2
-    body = (0.68, 0.59, 0.48) if rabbit else (0.72, 0.24, 0.075)
-    back = (0.50, 0.42, 0.32) if rabbit else (0.61, 0.18, 0.07)
+    body, back = animal.coat_color
     cream = (0.91, 0.85, 0.69)
     dark = (0.088, 0.063, 0.055)
-    tint = 0.92 + 0.16 * (animal.id % 7) / 6
-    body = tuple(channel * tint for channel in body)
+    tint = 0.95 + 0.10 * (animal.id % 5) / 4
+    body = tuple(min(0.98, channel * tint) for channel in body)
     sy, cy = sin(pose.yaw), cos(pose.yaw)
     passive_pitch = 0.045 * sin(time * 2 + animal.id)
     pitch = pose.pitch if moving else passive_pitch
