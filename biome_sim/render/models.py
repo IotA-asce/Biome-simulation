@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from math import atan2, cos, hypot, pi, sin, sqrt
+from math import atan2, cos, hypot, pi, sin, sqrt, tau
 
 from biome_sim.core.prng import Mulberry32
 from biome_sim.life import RULES, STEP, Action, Animal, CarrotStage, LifeSimulation, Species
@@ -18,6 +18,7 @@ from biome_sim.render.shorebirds import draw_coastal_birds
 from biome_sim.render.trees import broadleaf_tree
 from biome_sim.terrain.terrain import Terrain
 from biome_sim.vegetation.vegetation import VegetationField, VegKind
+from biome_sim.weather import SEASON_LENGTH, daylight
 
 Parts = dict[str, list[Instance]]
 
@@ -489,7 +490,64 @@ def life_geometry(
         draw_fish_models(parts, sim.aquatic, sim.time + elapsed, elapsed)
     if sim.coastal is not None:
         draw_coastal_birds(parts, sim.coastal, sim.time + elapsed, elapsed)
+    _draw_atmospherics(parts, sim, terrain, sim.time + elapsed)
     return parts
+
+
+def _draw_atmospherics(
+    parts: Parts, sim: LifeSimulation, terrain: Terrain, time: float
+) -> None:
+    season_phase = tau * time / SEASON_LENGTH
+    autumn = max(0.0, -cos(season_phase - 0.15)) ** 2.3
+    frost = max(0.0, -sin(season_phase) - 0.58) / 0.42
+    light = daylight(time)
+    cx, cz = sim.habitat.position(sim.focus) if sim.focus is not None else (0.0, 0.0)
+    if frost > 0.28:
+        for i in range(44):
+            a = (i * 2.39996 + time * 0.22) % tau
+            r = 4.0 + (i * 1.49) % 36.0
+            mx = cx + cos(a) * r + 1.1 * sin(time * 0.8 + i)
+            mz = cz + sin(a) * r + 0.8 * cos(time * 0.7 + i)
+            ground = terrain.surface_height(mx, mz)
+            drop = 7.2 - (time * 1.45 + i * 0.67) % 7.2
+            parts["body"].append(
+                Instance((mx, max(0.2, ground) + 0.35 + drop, mz), (0.055, 0.055, 0.055), (0.90, 0.94, 0.98))
+            )
+    elif autumn > 0.35:
+        palette = ((0.84, 0.48, 0.13), (0.74, 0.29, 0.11), (0.88, 0.66, 0.18))
+        for i in range(36):
+            a = (i * 2.39996 + time * 0.31) % tau
+            r = 4.5 + (i * 1.53) % 32.0
+            mx = cx + cos(a) * r + 1.4 * sin(time * 1.1 + i)
+            mz = cz + sin(a) * r + 1.2 * cos(time * 0.9 + i)
+            ground = terrain.surface_height(mx, mz)
+            if ground <= 0.2:
+                continue
+            drop = 6.0 - (time * 0.95 + i * 0.73) % 6.0
+            parts["rock"].append(
+                Instance(
+                    (mx, ground + 0.25 + drop, mz),
+                    (0.09, 0.025, 0.07),
+                    palette[i % len(palette)],
+                    yaw=(time * 1.6 + i) % tau,
+                    pitch=0.35 * sin(time * 2.0 + i),
+                )
+            )
+    elif light < 0.45 and frost < 0.15 and sim.weather.rain < 0.35:
+        for i in range(32):
+            a = (i * 2.39996 + sin(time * 0.18 + i) * 0.4) % tau
+            r = 3.5 + (i * 1.37) % 30.0
+            mx = cx + cos(a) * r
+            mz = cz + sin(a) * r
+            ground = terrain.surface_height(mx, mz)
+            if ground <= 0.15:
+                continue
+            pulse = 0.55 + 0.45 * sin(time * 4.2 + i * 1.7)
+            s = 0.042 + 0.022 * pulse
+            my = ground + 0.55 + 1.45 * abs(sin(time * 0.65 + i * 1.3))
+            parts["body"].append(
+                Instance((mx, my, mz), (s, s, s), (0.85 * pulse, 0.96 * pulse, 0.36 * pulse))
+            )
 
 
 def shelter_geometry(sim: LifeSimulation, terrain: Terrain) -> Parts:
