@@ -22,3 +22,7 @@ class Observation:
     wet_pools: int = 0
     birds: int = 0
     occupied_nests: int = 0
+    rabbit_speed: float = 1.0
+    rabbit_size: float = 1.0
+    rabbit_coat: float = 0.5
+    max_generation: int = 1

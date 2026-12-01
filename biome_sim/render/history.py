@@ -27,10 +27,11 @@ class HistoryView(StrEnum):
     MEADOW = "Meadow"
     WETLANDS = "Wetlands"
     COAST = "Coast"
+    EVOLUTION = "Genetics"
 
     def next(self) -> "HistoryView":
         pages = tuple(HistoryView)
-        return pages[(pages.index(self) + 1) % len(pages)]
+        return pages[(pages.index(self) + 1) % len(HistoryView)]
 
 
 class Series(NamedTuple):
@@ -38,6 +39,8 @@ class Series(NamedTuple):
     field: str
     color: tuple[int, int, int]
     lower_max: int = 10
+    scale: int = 1
+    suffix: str = ""
 
 
 SERIES = {
@@ -62,6 +65,11 @@ SERIES = {
         Series("Coastal fish", "fish", WATER_COLOR),
         Series("Coastal birds", "birds", BIRD_COLOR),
         Series("Nests in use", "occupied_nests", (237, 198, 145), 2),
+    ),
+    HistoryView.EVOLUTION: (
+        Series("Rabbit speed", "rabbit_speed", RABBIT_COLOR, 140, 100, "%"),
+        Series("Rabbit coat", "rabbit_coat", (198, 218, 240), 100, 100, "%"),
+        Series("Max gen", "max_generation", FOX_COLOR, 6),
     ),
 }
 
@@ -129,8 +137,8 @@ def draw_history(
         for i, sample in enumerate(samples)
         if sample.rain >= 0.2
     ]
-    for idx, (name, field, color, lower_max) in enumerate(SERIES[view]):
-        values = [getattr(sample, field) for sample in samples]
+    for idx, (name, field, color, lower_max, scale, suffix) in enumerate(SERIES[view]):
+        values = [round(getattr(sample, field) * scale) for sample in samples]
         maximum = max(lower_max, max(values))
         top = 35 + idx * row_height
         base = top + row_height - 8
@@ -146,7 +154,7 @@ def draw_history(
             pygame.draw.aalines(chart, color, False, points)
         pygame.draw.circle(chart, color, points[-1], 3)
         chart.blit(font.render(name, True, color), (11, top))
-        value = font.render(str(values[-1]), True, INK)
+        value = font.render(f"{values[-1]}{suffix}", True, INK)
         chart.blit(
             value,
             (11, top + 19)

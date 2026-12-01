@@ -155,6 +155,9 @@ class Traits:
     speed: float
     stamina: float
     metabolism: float
+    coat: float = 0.5
+    size: float = 1.0
+    vision: float = 1.0
 
 
 @dataclass(slots=True)
@@ -180,12 +183,52 @@ class Animal:
     busy: float = 0.0
     gestation: float = 0.0
     mate_traits: Traits | None = None
+    mate_generation: int = 1
     shelter_time: float = 0.0
     shelter_cooldown: float = 0.0
     mother_id: int | None = None
     last_thump: int = -THUMP_COOLDOWN_TICKS
     heard_thump: int = -THUMP_TICKS * 2
     gait_blend: float = 0.0
+    generation: int = 1
+
+    @property
+    def variant_name(self) -> str:
+        c = self.traits.coat
+        if self.species == Species.RABBIT:
+            if c < 0.25:
+                return "Dusky Slate"
+            if c < 0.52:
+                return "Meadow Brown"
+            if c < 0.78:
+                return "Sandy Dune"
+            return "Pale Frost"
+        if c < 0.22:
+            return "Silver Fox"
+        if c < 0.55:
+            return "Amber Russet"
+        if c < 0.82:
+            return "Classic Red"
+        return "Pale Cross"
+
+    @property
+    def coat_color(self) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
+        c = self.traits.coat
+        if self.species == Species.RABBIT:
+            if c < 0.25:
+                return (0.36, 0.31, 0.29), (0.24, 0.21, 0.19)
+            if c < 0.52:
+                return (0.68, 0.58, 0.46), (0.49, 0.41, 0.31)
+            if c < 0.78:
+                return (0.80, 0.70, 0.52), (0.64, 0.54, 0.38)
+            return (0.89, 0.90, 0.91), (0.74, 0.76, 0.80)
+        if c < 0.22:
+            return (0.25, 0.24, 0.27), (0.17, 0.16, 0.19)
+        if c < 0.55:
+            return (0.67, 0.29, 0.11), (0.54, 0.21, 0.08)
+        if c < 0.82:
+            return (0.75, 0.24, 0.075), (0.62, 0.18, 0.07)
+        return (0.84, 0.57, 0.33), (0.70, 0.45, 0.25)
 
     @property
     def sheltered(self) -> bool:
@@ -240,12 +283,14 @@ class Animal:
         elif self.action in (Action.FLEE, Action.HUNT, Action.SEEK_BURROW):
             pace = 1.0
         growth = 1.0 if self.adult else 0.70
+        nimble = 1.04 - 0.14 * (self.traits.size - 1.0)
         return (
             RULES[self.species].speed
             * self.traits.speed
             * (0.63 + 0.37 * self.stamina)
             * pace
             * growth
+            * nimble
             / weight_penalty
         )
 
@@ -465,15 +510,21 @@ class LifeSimulation:
         *,
         adult: bool = False,
         parents: tuple[Traits, Traits] | None = None,
+        generation: int = 1,
     ) -> Animal:
         def inherit(name: str, low: float, high: float) -> float:
-            sample = self._range(low, high)
             if parents is None:
-                return sample
+                return self._range(low, high)
             parental_mean = (
                 getattr(parents[0], name) + getattr(parents[1], name)
             ) * 0.5
-            return 0.66 * parental_mean + 0.34 * sample
+            span = high - low
+            # Small heritable drift plus occasional larger variant mutation
+            if self.rng.random() < 0.06:
+                delta = self._range(-0.18, 0.18) * span
+            else:
+                delta = self._range(-0.07, 0.07) * span
+            return max(low, min(high, parental_mean + delta))
 
         male = sex == Sex.MALE
         traits = Traits(
@@ -483,9 +534,12 @@ class LifeSimulation:
             sociability=inherit(
                 "sociability", 0.12 if male else 0.24, 0.88 if male else 0.98
             ),
-            speed=inherit("speed", 0.85, 1.17),
+            speed=inherit("speed", 0.84, 1.22),
             stamina=inherit("stamina", 0.72, 1.28),
             metabolism=inherit("metabolism", 0.83, 1.17),
+            coat=inherit("coat", 0.02, 0.98),
+            size=inherit("size", 0.82, 1.22),
+            vision=inherit("vision", 0.80, 1.25),
         )
         rules = RULES[species]
         animal = Animal(
@@ -500,6 +554,7 @@ class LifeSimulation:
             thirst=self._range(0.14, 0.40) if adult and species == Species.FOX else 0.0,
             weight=self._range(0.92, 1.16) if adult and species == Species.FOX else 1.0,
             urge=self._range(0.28, 0.69) if adult else 0.0,
+            generation=generation,
         )
         self._next_id += 1
         self.animals[animal.id] = animal
@@ -579,7 +634,25 @@ class LifeSimulation:
         if self.ticks % round(SAMPLE_SECONDS / STEP) == 0:
             self._record_observation(population)
 
+    def _seasonal_frost(self) -> float:
+        phase = tau * self.time / SEASON_LENGTH
+        return max(0.0, -sin(phase) - 0.58) / 0.42
+
+    @staticmethod
+    def _stealth_offset(animal: Animal, frost: float) -> int:
+        c = animal.traits.coat
+        if frost >= 0.35 and c >= 0.72:
+            return -1
+        if frost < 0.20 and 0.24 <= c <= 0.72:
+            return -1
+        return 0
+
     def _record_observation(self, population: Counter[Species]) -> None:
+        rabbits = [a for a in self.animals.values() if a.species == Species.RABBIT]
+        mean_speed = sum(r.traits.speed for r in rabbits) / len(rabbits) if rabbits else 1.0
+        mean_size = sum(r.traits.size for r in rabbits) / len(rabbits) if rabbits else 1.0
+        mean_coat = sum(r.traits.coat for r in rabbits) / len(rabbits) if rabbits else 0.5
+        max_gen = max((a.generation for a in self.animals.values()), default=1)
         self.history.append(
             Observation(
                 second=int(self.time),
@@ -612,6 +685,10 @@ class LifeSimulation:
                 )
                 if self.coastal is not None
                 else 0,
+                rabbit_speed=round(mean_speed, 3),
+                rabbit_size=round(mean_size, 3),
+                rabbit_coat=round(mean_coat, 3),
+                max_generation=max_gen,
             )
         )
 
@@ -634,9 +711,19 @@ class LifeSimulation:
             Action.SEEK_BURROW,
         )
         exertion = 1.09 if sprint else 1.0
+        frost = self._seasonal_frost()
+        cold_stress = frost * max(0.05, 1.0 - (animal.traits.size - 0.80) * 1.15)
+        size_cost = 0.90 + 0.14 * animal.traits.size
+        vision_cost = 1.0 + 0.05 * max(0.0, animal.traits.vision - 1.0)
         animal.age += STEP
         animal.hunger += (
-            STEP * rules.hunger_per_second * animal.traits.metabolism * exertion
+            STEP
+            * rules.hunger_per_second
+            * animal.traits.metabolism
+            * exertion
+            * size_cost
+            * vision_cost
+            * (1.0 + 0.10 * cold_stress)
         )
         animal.thirst += (
             STEP * rules.thirst_per_second * exertion * self.weather.thirst_multiplier
@@ -764,7 +851,7 @@ class LifeSimulation:
                 plant = self.plants.get(target)
                 return plant is not None and plant.stage == CarrotStage.RIPE
 
-            food = self._route(cell, 8, has_carrot)
+            food = self._route(cell, max(5, round(8 * animal.traits.vision)), has_carrot)
             if food == cell and self.plants[cell].harvest(self._range(5.0, 13.0)):
                 animal.hunger = max(0.0, animal.hunger - 0.53)
                 animal.action, animal.busy = Action.EAT, 0.9
@@ -814,19 +901,28 @@ class LifeSimulation:
                     self._move(animal, remains, Action.SCAVENGE)
                     return None
 
-            def senses_prey(target: Cell) -> bool:
-                return target != cell and any(
-                    other.species == Species.RABBIT and not other.sheltered
-                    for other in occupants.get(target, ())
-                )
+            frost = self._seasonal_frost()
 
-            prey_route = self._route(cell, 5, senses_prey)
+            def senses_prey(target: Cell) -> bool:
+                dist = abs(cell[0] - target[0]) + abs(cell[1] - target[1])
+                if target == cell:
+                    return False
+                for other in occupants.get(target, ()):
+                    if other.species == Species.RABBIT and not other.sheltered:
+                        stealth = self._stealth_offset(other, frost)
+                        if dist <= max(1, 14 + int(5 * animal.traits.boldness) + stealth):
+                            return True
+                return False
+
+            prey_route = self._route(cell, max(3, round(5 * animal.traits.vision)), senses_prey)
             if prey_route is not None:
                 action = Action.HUNT if senses_prey(prey_route) else Action.STALK
                 self._move(animal, prey_route, action)
                 return None
             prey_route = self._route(
-                cell, 14 + int(5 * animal.traits.boldness), senses_prey
+                cell,
+                max(8, round((14 + 5 * animal.traits.boldness) * animal.traits.vision)),
+                senses_prey,
             )
             if prey_route is not None:
                 self._move(animal, prey_route, Action.HUNT)
@@ -1085,6 +1181,7 @@ class LifeSimulation:
         )
         mother.gestation = rules.gestation
         mother.mate_traits = father.traits
+        mother.mate_generation = father.generation
         for parent in (mother, father):
             parent.next_cell = None
             parent.progress = 0.0
@@ -1096,6 +1193,7 @@ class LifeSimulation:
     def _birth(self, mother: Animal, living: int) -> int:
         father_traits = mother.mate_traits
         assert father_traits is not None
+        child_gen = max(mother.generation, mother.mate_generation) + 1
         mother.mate_traits = None
         litter_max = 3 if mother.species == Species.RABBIT else 2
         rules = RULES[mother.species]
@@ -1115,7 +1213,11 @@ class LifeSimulation:
         for _ in range(count):
             sex = Sex.MALE if self.rng.random() < 0.5 else Sex.FEMALE
             young = self._add_animal(
-                mother.species, sex, mother.cell, parents=(mother.traits, father_traits)
+                mother.species,
+                sex,
+                mother.cell,
+                parents=(mother.traits, father_traits),
+                generation=child_gen,
             )
             young.mother_id = mother.id
             if at_den or at_nursery:

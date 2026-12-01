@@ -195,11 +195,11 @@ def draw_life_hud(
         traits = animal.traits
         rows = [
             (
-                f"{animal.species.title()} #{animal.id}  ·  {animal.sex.title()}  ·  {'Adult' if animal.adult else 'Juvenile'}",
+                f"{animal.species.title()} #{animal.id} · Gen {animal.generation} · {animal.variant_name}",
                 RABBIT_COLOR if animal.species == Species.RABBIT else FOX_COLOR,
             ),
             (
-                f"{animal.action.capitalize()}{'  ·  Following' if following else ''}",
+                f"{animal.sex.title()}  ·  {'Adult' if animal.adult else 'Juvenile'}  ·  {animal.action.capitalize()}{'  ·  Following' if following else ''}",
                 ink,
             ),
             (
@@ -207,11 +207,11 @@ def draw_life_hud(
                 ink,
             ),
             (
-                f"Age {animal.age:.0f}s / {animal.lifespan:.0f}s   ·   Speed {traits.speed:.2f}×",
+                f"Age {animal.age:.0f}s / {animal.lifespan:.0f}s  ·  Speed {traits.speed:.2f}×  ·  Size {traits.size:.2f}×",
                 ink,
             ),
             (
-                f"Boldness {traits.boldness:.0%}  ·  Sociability {traits.sociability:.0%}",
+                f"Boldness {traits.boldness:.0%}  ·  Vision {traits.vision:.2f}×  ·  Coat {traits.coat:.0%}",
                 muted,
             ),
             (

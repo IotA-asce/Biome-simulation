@@ -152,4 +152,25 @@ def report(sim: LifeSimulation, seed: int) -> dict[str, object]:
             "transfers": sim.pollination.transfers,
             "hatches": sim.pollination.hatches,
         },
+        "genetics": {
+            species.value: _trait_summary(
+                [a for a in sim.animals.values() if a.species == species]
+            )
+            for species in Species
+        },
+    }
+
+
+def _trait_summary(members: list) -> dict[str, object]:
+    if not members:
+        return {"count": 0, "max_generation": 0, "variants": {}}
+    n = len(members)
+    return {
+        "count": n,
+        "max_generation": max(a.generation for a in members),
+        "mean_speed": round(sum(a.traits.speed for a in members) / n, 4),
+        "mean_size": round(sum(a.traits.size for a in members) / n, 4),
+        "mean_vision": round(sum(a.traits.vision for a in members) / n, 4),
+        "mean_coat": round(sum(a.traits.coat for a in members) / n, 4),
+        "variants": dict(Counter(a.variant_name for a in members)),
     }

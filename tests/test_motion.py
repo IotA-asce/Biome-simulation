@@ -89,7 +89,9 @@ def test_rabbit_paws_use_the_drawn_ground_at_each_contact_point() -> None:
     parts = defaultdict(list)
     animal_parts(parts, rabbit, Motion(15, 0, 0.25, 0, 0, 0, 0.14), terrain, 0)
     paws = [
-        part for part in parts["body"] if part.scale[1] == pytest.approx(0.11 * 0.85)
+        part
+        for part in parts["body"]
+        if part.scale[1] == pytest.approx(0.11 * 0.85 * rabbit.traits.size)
     ]
     assert len(paws) == 4
     for part in paws:
