@@ -128,3 +128,31 @@ def draw_coastal_birds(
                     (0.31, 0.62, 0.65),
                     pitch_offset=0.31,
                 )
+    for sx, sz, st in life.splashes:
+        age = time - st
+        if not 0.0 <= age < 1.8:
+            continue
+        fade = 1.0 - age / 1.8
+        radius = 0.28 + age * 1.35
+        for i in range(10):
+            angle = i * (6.283185 / 10.0)
+            parts["body"].append(
+                Instance(
+                    (sx + radius * cos(angle), 0.05, sz + radius * sin(angle)),
+                    (0.11 * fade, 0.045 * fade, 0.17 * fade),
+                    (0.76, 0.90, 0.94),
+                    angle,
+                )
+            )
+        if age < 0.75:
+            arc_y = max(0.05, 0.52 * age - 0.65 * age * age)
+            for j in range(4):
+                a = j * 1.5708 + st * 2.1
+                r = 0.22 + age * 1.65
+                parts["body"].append(
+                    Instance(
+                        (sx + r * cos(a), 0.08 + arc_y, sz + r * sin(a)),
+                        (0.065, 0.065, 0.065),
+                        (0.86, 0.94, 0.97),
+                    )
+                )

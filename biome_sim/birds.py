@@ -62,6 +62,7 @@ class CoastalBirds:
         self.deaths = 0
         self.recruits = 0
         self.dispersals = 0
+        self.splashes: list[tuple[float, float, float]] = []
         self._next_id = 1
         stride = max(1, terrain.params.grid // 53)
         sites: list[Point] = []
@@ -129,6 +130,9 @@ class CoastalBirds:
         )
 
     def step(self, dt: float, time: float, light: float, rain: float) -> None:
+        self.splashes = [
+            (sx, sz, st) for sx, sz, st in self.splashes if 0.0 <= time - st <= 2.0
+        ]
         flock_snapshot = [
             (
                 bird.id,
@@ -450,6 +454,10 @@ class CoastalBirds:
             target_y = max(floor + 1.5, 3.5 if distance > 2 else 0.8, ty + steer_bias[1])
         rise = max(-9.2 if diving else -3.4, min(5.5, (target_y - y) * 2.4))
         ny = max(floor + 0.32, y + rise * dt)
+        if diving and y > 0.08 >= ny and floor < 0.0:
+            self.splashes.append((nx, nz, time))
+            if len(self.splashes) > 40:
+                self.splashes = self.splashes[-40:]
         bird.position = nx, ny, nz
         bird.velocity = (nx - x) / dt, (ny - y) / dt, (nz - z) / dt
         bird.gliding = (

@@ -8,7 +8,8 @@ import pygame
 from biome_sim.birds import Colony
 from biome_sim.bookmarks import Bookmark, View, save
 from biome_sim.habitat import Cell, Habitat
-from biome_sim.life import STEP, LifeSimulation
+from biome_sim.life import STEP, Animal, LifeSimulation, Species
+from biome_sim.raptors import Hawk
 from biome_sim.replay import advance_to, build_world
 from biome_sim.replay import random_seed as _random_seed
 from biome_sim.render.camera import OrbitCamera
@@ -40,6 +41,15 @@ def _colony_target(colony: Colony) -> tuple[float, float, float]:
     bird = colony.birds[0] if colony.birds else None
     x, y, z = bird.position if bird else colony.nest
     return x, y + (0.25 if bird else 0.85), z
+
+
+def notable_hero(sim: LifeSimulation) -> Animal | None:
+    if not sim.animals:
+        return None
+    return max(
+        sim.animals.values(),
+        key=lambda a: (len(a.biography.milestones), a.biography.offspring, a.age),
+    )
 
 
 def _create_window(hidden: bool) -> moderngl.Context:
@@ -137,6 +147,8 @@ def _run(
     tracked_school: int | None = None
     colony_cursor = -1
     tracked_colony: Colony | None = None
+    hawk_cursor = wolf_cursor = -1
+    tracked_hawk: Hawk | None = None
     if initial_view is not None:
         cam.target, cam.yaw, cam.pitch, cam.distance = (
             initial_view.target,
@@ -193,7 +205,8 @@ def _run(
                     scene.load_world(terrain, vegetation, life)
                     selected, following, elapsed = None, False, 0.0
                     hive_cursor = school_cursor = colony_cursor = pool_cursor = -1
-                    tracked_school = tracked_colony = focused_pool = None
+                    hawk_cursor = wolf_cursor = -1
+                    tracked_school = tracked_colony = tracked_hawk = focused_pool = None
                     underwater = False
                     overview = None
                     pick = None
@@ -208,12 +221,12 @@ def _run(
                 elif key == pygame.K_PERIOD and paused:
                     life.step()
                 elif key == pygame.K_TAB and life.animals:
-                    tracked_colony = focused_pool = None
+                    tracked_colony = tracked_hawk = focused_pool = None
                     ids = list(life.animals)
                     index = ids.index(selected) + 1 if selected in life.animals else 0
                     selected = ids[index % len(ids)]
                 elif key == pygame.K_f:
-                    tracked_school = tracked_colony = focused_pool = None
+                    tracked_school = tracked_colony = tracked_hawk = focused_pool = None
                     underwater = False
                     if selected in life.animals:
                         following = not following
@@ -231,7 +244,7 @@ def _run(
                     else:
                         center()
                 elif key == pygame.K_b and life.pollination.hives:
-                    tracked_school = tracked_colony = focused_pool = None
+                    tracked_school = tracked_colony = tracked_hawk = focused_pool = None
                     underwater = False
                     hives = sorted(life.pollination.hives)
                     hive_cursor = (hive_cursor + 1) % len(hives)
@@ -244,7 +257,7 @@ def _run(
                     and life.aquatic is not None
                     and life.aquatic.schools
                 ):
-                    tracked_colony = focused_pool = None
+                    tracked_colony = tracked_hawk = focused_pool = None
                     schools = life.aquatic.schools
                     active = [
                         index for index, school in enumerate(schools) if school.fish
@@ -258,7 +271,7 @@ def _run(
                     colonies = life.coastal.colonies
                     colony_cursor = (colony_cursor + 1) % len(colonies)
                     tracked_colony = colonies[colony_cursor]
-                    tracked_school = selected = focused_pool = None
+                    tracked_school = tracked_hawk = selected = focused_pool = None
                     following = underwater = False
                     cam.target = _colony_target(tracked_colony)
                     cam.distance, cam.pitch = 11.8, 0.23
@@ -269,8 +282,35 @@ def _run(
                     x, z = life.habitat.position(cell)
                     cam.target = x, life.pools.basins[cell].floor + 0.15, z
                     cam.distance, cam.pitch = 8.5, 0.53
-                    tracked_school = tracked_colony = selected = None
+                    tracked_school = tracked_colony = tracked_hawk = selected = None
                     following = underwater = False
+                elif key == pygame.K_x:
+                    wolves = [
+                        a for a in life.animals.values() if a.species == Species.WOLF and not a.sheltered
+                    ] or [a for a in life.animals.values() if a.species == Species.WOLF]
+                    if wolves:
+                        wolf_cursor = (wolf_cursor + 1) % len(wolves)
+                        selected = wolves[wolf_cursor].id
+                        following, underwater = True, False
+                        tracked_school = tracked_colony = tracked_hawk = focused_pool = None
+                        cam.distance, cam.pitch = 13.0, 0.32
+                elif key == pygame.K_c and life.hawks and life.hawks.hawks:
+                    hawks = life.hawks.hawks
+                    hawk_cursor = (hawk_cursor + 1) % len(hawks)
+                    tracked_hawk = hawks[hawk_cursor]
+                    tracked_school = tracked_colony = selected = focused_pool = None
+                    following = underwater = False
+                    cam.target = tracked_hawk.position
+                    cam.distance, cam.pitch = 13.5, 0.28
+                elif key == pygame.K_z and life.animals:
+                    hero = notable_hero(life)
+                    if hero is not None:
+                        selected = hero.id
+                        following, underwater = True, False
+                        tracked_school = tracked_colony = tracked_hawk = focused_pool = None
+                        cam.distance, cam.pitch = 12.0, 0.34
+                        notice = f"Following hero #{hero.id} ({hero.species.value}, {len(hero.biography.milestones)} milestones)"
+                        notice_time = 4.0
                 elif key == pygame.K_F5:
                     view = View(
                         cam.target,
@@ -315,7 +355,7 @@ def _run(
                     )
                 elif key == pygame.K_HOME:
                     following = False
-                    tracked_school = tracked_colony = focused_pool = None
+                    tracked_school = tracked_colony = tracked_hawk = focused_pool = None
                     underwater = False
                     center()
                 elif key == pygame.K_g:
@@ -404,7 +444,7 @@ def _run(
         forward = keys[pygame.K_w] - keys[pygame.K_s]
         if side or forward:
             following = False
-            tracked_school = tracked_colony = focused_pool = None
+            tracked_school = tracked_colony = tracked_hawk = focused_pool = None
             pace = min(95.0, max(11.0, cam.distance * 0.62))
             if keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT]:
                 pace *= 1.8
@@ -437,6 +477,11 @@ def _run(
             target = _colony_target(tracked_colony)
             blend = 1 - exp(-frame_seconds * 8)
             cam.target = tuple(a + (b - a) * blend for a, b in zip(cam.target, target))
+        if tracked_hawk is not None:
+            hx, hy, hz = tracked_hawk.position
+            target = hx, hy + 0.25, hz
+            blend = 1 - exp(-frame_seconds * 8)
+            cam.target = tuple(a + (b - a) * blend for a, b in zip(cam.target, target))
         if min(window) < 2:
             continue
         if hud is None or hud.get_size() != window:
@@ -457,7 +502,7 @@ def _run(
         )
         if pick is not None:
             if picked is not None:
-                tracked_colony = focused_pool = None
+                tracked_colony = tracked_hawk = focused_pool = None
             selected = picked
             following = following and selected is not None
         hud.fill((0, 0, 0, 0))

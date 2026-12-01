@@ -29,6 +29,7 @@ GUIDE = (
     ("Space / .", "Play or pause / step once"),
     ("1 / 2 / 3", "Set 1× / 4× / 12× speed"),
     ("F / B / J / K / L", "Follow / hives / dive / birds / pools"),
+    ("X / C / Z", "Wolves / hawks / notable lineage"),
     ("M / H / Shift+H", "Map / history / switch chart"),
     ("I / ?", "Show or hide stats / controls"),
     ("N / F5 / R", "Mute / save replay / regenerate"),
