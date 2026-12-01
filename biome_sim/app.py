@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from math import cos, exp, hypot, pi, sin, tau
+from pathlib import Path
 
 import moderngl
 import pygame
@@ -33,7 +34,12 @@ from biome_sim.render.observer import (
 )
 from biome_sim.render.overview import Overview, map_region, world_position
 from biome_sim.render.scene import Scene
-from biome_sim.render.story_ui import draw_story_banner, draw_story_feed
+from biome_sim.render.story_ui import (
+    draw_story_banner,
+    draw_story_feed,
+    story_feed_event_at,
+    story_feed_layout,
+)
 from biome_sim.scenario import Scenario
 from biome_sim.soundscape import Soundscape
 from biome_sim.vegetation.vegetation import VegetationField
@@ -173,7 +179,8 @@ def _run(
     clock = pygame.time.Clock()
     pressed_at: tuple[int, int] | None = None
     dragged = False
-    map_press = guide_press = history_press = False
+    map_press = guide_press = history_press = feed_press = False
+    cinema_mode = screenshot_pending = False
     control_press: int | None = None
     hud: pygame.Surface | None = None
     running = True
@@ -275,6 +282,13 @@ def _run(
                         notice_time = 4.0
                 elif key == pygame.K_o:
                     story_feed_visible = not story_feed_visible
+                elif key == pygame.K_e:
+                    cinema_mode = not cinema_mode
+                    if not cinema_mode:
+                        notice = "HUD restored"
+                        notice_time = 1.8
+                elif key == pygame.K_F12:
+                    screenshot_pending = True
                 elif key == pygame.K_b and life.pollination.hives:
                     director.active = False
                     tracked_school = tracked_colony = tracked_hawk = focused_pool = None
@@ -417,20 +431,33 @@ def _run(
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 pressed_at = event.pos
                 dragged = False
-                control_press = control_at(controls, event.pos)
-                guide_press = guide_visible and guide_bounds.collidepoint(event.pos)
-                history_press = history_visible and history_bounds.collidepoint(
+                control_press = None if cinema_mode else control_at(controls, event.pos)
+                guide_press = not cinema_mode and guide_visible and guide_bounds.collidepoint(event.pos)
+                history_press = not cinema_mode and history_visible and history_bounds.collidepoint(
                     event.pos
                 )
-                map_press = map_visible and map_region(window, map_bottom).collidepoint(
+                map_press = not cinema_mode and map_visible and map_region(window, map_bottom).collidepoint(
                     event.pos
                 )
+                feed_box = (
+                    story_feed_layout(window, font, life, toolbar_top)
+                    if (
+                        not cinema_mode
+                        and story_feed_visible
+                        and not guide_visible
+                        and not map_visible
+                        and not history_visible
+                    )
+                    else None
+                )
+                feed_press = feed_box is not None and feed_box[0].collidepoint(event.pos)
             elif (
                 event.type == pygame.MOUSEMOTION
                 and pressed_at is not None
                 and not map_press
                 and not guide_press
                 and not history_press
+                and not feed_press
                 and control_press is None
             ):
                 if dragged or pygame.Vector2(event.pos).distance_to(pressed_at) > 4:
@@ -444,6 +471,33 @@ def _run(
                             pygame.event.post(
                                 pygame.event.Event(pygame.KEYDOWN, key=control_press)
                             )
+                    elif feed_press:
+                        clicked_ev = story_feed_event_at(
+                            window, font, life, toolbar_top, event.pos
+                        )
+                        if clicked_ev is not None:
+                            director.active = False
+                            tracked_school = tracked_colony = tracked_hawk = focused_pool = None
+                            underwater = False
+                            target_id = (
+                                clicked_ev.actor_id
+                                if clicked_ev.actor_id in life.animals
+                                else (
+                                    clicked_ev.partner_id
+                                    if clicked_ev.partner_id in life.animals
+                                    else None
+                                )
+                            )
+                            if target_id is not None:
+                                chosen = life.animals[target_id]
+                                selected = target_id
+                                following = True
+                                cam.distance, cam.pitch = 12.0, 0.34
+                                notice = f"Jumped to {chosen.name} ({chosen.clan_name})"
+                                notice_time = 3.5
+                            else:
+                                notice = f"{clicked_ev.actor_name} is no longer on the island"
+                                notice_time = 3.0
                     elif map_press:
                         bounds = map_region(window, map_bottom)
                         if map_visible and bounds.collidepoint(event.pos):
@@ -469,7 +523,7 @@ def _run(
                     elif not guide_press:
                         pick = event.pos
                 pressed_at = control_press = None
-                map_press = guide_press = history_press = False
+                map_press = guide_press = history_press = feed_press = False
         if not running:
             break
         if not paused:
@@ -568,83 +622,84 @@ def _run(
             selected = picked
             following = following and selected is not None
         hud.fill((0, 0, 0, 0))
-        draw_life_hud(
-            hud,
-            font,
-            life,
-            seed,
-            speed,
-            paused,
-            selected,
-            following,
-            clock.get_fps(),
-            tracked_colony,
-            focused_pool,
-            show_metrics=metrics_visible and not guide_visible,
-            show_details=not guide_visible,
-        )
-        if history_visible:
-            draw_history(
-                hud,
-                font,
-                life.history,
-                view=history_view,
-                bottom=history_bottom,
-                sim=life,
-            )
-        if map_visible:
-            if overview is None:
-                overview = Overview(terrain)
-            overview.draw(
-                hud, font, life, cam.target, selected, elapsed, bottom=map_bottom
-            )
-        if (
-            story_feed_visible
-            and not guide_visible
-            and not map_visible
-            and not history_visible
-        ):
-            draw_story_feed(
+        if not cinema_mode:
+            draw_life_hud(
                 hud,
                 font,
                 life,
-                toolbar_top,
-                active_actor_id=selected,
+                seed,
+                speed,
+                paused,
+                selected,
+                following,
+                clock.get_fps(),
+                tracked_colony,
+                focused_pool,
+                show_metrics=metrics_visible and not guide_visible,
+                show_details=not guide_visible,
             )
-        if director.active and not guide_visible:
-            draw_story_banner(hud, font, director, life)
-        if guide_visible:
-            draw_guide(hud, font, toolbar_top, guide_offset)
-        active_controls = {
-            key
-            for key, active in (
-                (pygame.K_SPACE, paused),
-                (pygame.K_f, following),
-                (pygame.K_t, director.active),
-                (pygame.K_m, map_visible),
-                (pygame.K_h, history_visible),
-                (pygame.K_j, tracked_school is not None),
-                (pygame.K_k, tracked_colony is not None),
-                (pygame.K_l, focused_pool is not None),
-                (pygame.K_i, metrics_visible),
-                (pygame.K_SLASH, guide_visible),
-            )
-            if active
-        }
-        active_controls.add(speed_controls[speed])
-        draw_toolbar(hud, font, controls, active_controls, paused=paused)
-        if notice_time > 0:
-            notice_time = max(0.0, notice_time - frame_seconds)
-            label = font.render(notice, True, (242, 232, 193))
-            top = toolbar_top - 36
-            box = pygame.Rect(
-                hud.get_width() // 2 - label.get_width() // 2 - 9,
-                top,
-                label.get_width() + 18,
-                label.get_height() + 10,
-            )
-            pygame.draw.rect(hud, (13, 21, 24, 237), box, border_radius=5)
-            hud.blit(label, (box.x + 9, box.y + 5))
+            if history_visible:
+                draw_history(
+                    hud,
+                    font,
+                    life.history,
+                    view=history_view,
+                    bottom=history_bottom,
+                    sim=life,
+                )
+            if map_visible:
+                if overview is None:
+                    overview = Overview(terrain)
+                overview.draw(
+                    hud, font, life, cam.target, selected, elapsed, bottom=map_bottom
+                )
+            if (
+                story_feed_visible
+                and not guide_visible
+                and not map_visible
+                and not history_visible
+            ):
+                draw_story_feed(
+                    hud,
+                    font,
+                    life,
+                    toolbar_top,
+                    active_actor_id=selected,
+                )
+            if director.active and not guide_visible:
+                draw_story_banner(hud, font, director, life)
+            if guide_visible:
+                draw_guide(hud, font, toolbar_top, guide_offset)
+            active_controls = {
+                key
+                for key, active in (
+                    (pygame.K_SPACE, paused),
+                    (pygame.K_f, following),
+                    (pygame.K_t, director.active),
+                    (pygame.K_m, map_visible),
+                    (pygame.K_h, history_visible),
+                    (pygame.K_j, tracked_school is not None),
+                    (pygame.K_k, tracked_colony is not None),
+                    (pygame.K_l, focused_pool is not None),
+                    (pygame.K_i, metrics_visible),
+                    (pygame.K_SLASH, guide_visible),
+                )
+                if active
+            }
+            active_controls.add(speed_controls[speed])
+            draw_toolbar(hud, font, controls, active_controls, paused=paused)
+            if notice_time > 0:
+                notice_time = max(0.0, notice_time - frame_seconds)
+                label = font.render(notice, True, (242, 232, 193))
+                top = toolbar_top - 36
+                box = pygame.Rect(
+                    hud.get_width() // 2 - label.get_width() // 2 - 9,
+                    top,
+                    label.get_width() + 18,
+                    label.get_height() + 10,
+                )
+                pygame.draw.rect(hud, (13, 21, 24, 237), box, border_radius=5)
+                hud.blit(label, (box.x + 9, box.y + 5))
         audio.update(
             life,
             camera_frame.cam_pos,
@@ -654,4 +709,16 @@ def _run(
             speed=speed,
         )
         scene.present(hud)
+        if screenshot_pending:
+            screenshot_pending = False
+            fb = ctx.detect_framebuffer(0)
+            raw = fb.read(components=3, alignment=1)
+            snap = pygame.transform.flip(
+                pygame.image.frombytes(raw, fb.size, "RGB"), False, True
+            )
+            out_path = Path("screenshots") / f"biome_seed{seed}_{int(life.time):04d}s.png"
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            pygame.image.save(snap, out_path)
+            notice = f"Saved {out_path}"
+            notice_time = 4.0
         pygame.display.flip()

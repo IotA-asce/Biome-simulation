@@ -285,11 +285,13 @@ class Scene:
         self.sky["rain_strength"].value = weather.rain
         self.sky["submerged"].value = frame.cam_pos[1] < -0.25
         season_phase = tau * time / SEASON_LENGTH
+        frost = max(0.0, -sin(season_phase) - 0.58) / 0.42
+        self.sky["frost"].value = frost
         cover = max(0.0, min(1.0, (sin(season_phase - 0.27) + 0.87) / 0.82))
         self.leaf_cover = cover * cover * (3 - 2 * cover)
         self.program["leaf_cover"].value = max(self.leaf_cover, 0.06)
         self.program["autumn"].value = max(0.0, -cos(season_phase - 0.15)) ** 2.3
-        self.program["frost"].value = max(0.0, -sin(season_phase) - 0.58) / 0.42
+        self.program["frost"].value = frost
         self.program["daylight_level"].value = sun_level
         self.program["wind"].value = wind
         self.program["soil_shift"].value = weather.moisture_delta
@@ -367,10 +369,19 @@ class Scene:
         self._allocate(size, window)
         show_fish = underwater or frame.cam_pos[1] < 0
         time = sim.time + elapsed
+        view_focus = (
+            frame.cam_pos[0] + frame.forward[0] * 18.0,
+            frame.cam_pos[2] + frame.forward[2] * 18.0,
+        )
         self._upload(
             self.dynamic,
             life_geometry(
-                sim, terrain, elapsed, underwater=show_fish, selected=selected
+                sim,
+                terrain,
+                elapsed,
+                underwater=show_fish,
+                selected=selected,
+                focus_xz=view_focus,
             ),
         )
         self._camera(frame, time, sim.weather)

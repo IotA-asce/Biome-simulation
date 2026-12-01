@@ -475,6 +475,7 @@ def life_geometry(
     *,
     underwater: bool = True,
     selected: int | None = None,
+    focus_xz: tuple[float, float] | None = None,
 ) -> Parts:
     parts: Parts = defaultdict(list)
     for cell, patch in sim.plants.items():
@@ -598,7 +599,7 @@ def life_geometry(
     _draw_wildfires(parts, sim, terrain, sim.time + elapsed)
     _draw_salmon(parts, sim, terrain, sim.time + elapsed)
     _draw_snow_tracks(parts, sim, terrain, sim.time + elapsed)
-    _draw_atmospherics(parts, sim, terrain, sim.time + elapsed)
+    _draw_atmospherics(parts, sim, terrain, sim.time + elapsed, focus_xz=focus_xz)
     if selected is not None:
         _draw_family_rings(parts, sim, terrain, elapsed, selected)
     return parts
@@ -839,13 +840,21 @@ def _draw_ice_straits(parts: Parts, sim: LifeSimulation, time: float) -> None:
 
 
 def _draw_atmospherics(
-    parts: Parts, sim: LifeSimulation, terrain: Terrain, time: float
+    parts: Parts,
+    sim: LifeSimulation,
+    terrain: Terrain,
+    time: float,
+    *,
+    focus_xz: tuple[float, float] | None = None,
 ) -> None:
     season_phase = tau * time / SEASON_LENGTH
     autumn = max(0.0, -cos(season_phase - 0.15)) ** 2.3
     frost = max(0.0, -sin(season_phase) - 0.58) / 0.42
     light = daylight(time)
-    cx, cz = sim.habitat.position(sim.focus) if sim.focus is not None else (0.0, 0.0)
+    if focus_xz is not None:
+        cx, cz = focus_xz
+    else:
+        cx, cz = sim.habitat.position(sim.focus) if sim.focus is not None else (0.0, 0.0)
     if frost > 0.28:
         for i in range(44):
             a = (i * 2.39996 + time * 0.22) % tau
