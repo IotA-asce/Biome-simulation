@@ -36,6 +36,8 @@ def draw_coastal_birds(
             pitch = atan2(vy, max(0.65, speed)) * 0.83
             sy, cy = sin(yaw), cos(yaw)
             sp, cp = sin(pitch), cos(pitch)
+            bank = bird.bank
+            sb, cb = sin(bank), cos(bank)
             size = 0.54 + 0.46 * min(1, bird.age / 27)
             roost = bird.flight == Flight.ROOST
             diving = bird.flight == Flight.DIVE
@@ -51,6 +53,7 @@ def draw_coastal_birds(
                 roll=0.0,
                 pitch_offset=0.0,
             ):
+                side, height = cb * side - sb * height, sb * side + cb * height
                 height, forward = (
                     cp * height + sp * forward,
                     -sp * height + cp * forward,
@@ -65,7 +68,7 @@ def draw_coastal_birds(
                         color,
                         yaw,
                         pitch + pitch_offset,
-                        roll=roll,
+                        roll=roll + bank,
                     )
                 )
 
@@ -89,9 +92,13 @@ def draw_coastal_birds(
                     )
                     part("rock", side * 0.10, -0.18, 0.10, (0.063, 0.044, 0.12), bill)
                 else:
-                    frequency = 7.8 if bird.flight != Flight.PATROL else 5.1
-                    stroke = sin(time * frequency + bird.id * 1.91)
-                    amplitude = 0.26 if diving else 0.56
+                    if bird.gliding:
+                        stroke = 0.08 * sin(time * 2.1 + bird.id * 1.91)
+                        amplitude = 1.0
+                    else:
+                        frequency = 7.8 if bird.flight != Flight.PATROL else 5.2
+                        stroke = sin(time * frequency + bird.id * 1.91)
+                        amplitude = 0.26 if diving else 0.56
                     wing = "wing_left" if side < 0 else "wing_right"
                     part(
                         wing,

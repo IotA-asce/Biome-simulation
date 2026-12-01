@@ -1,4 +1,4 @@
-"""Coastal birds connect surface nests and live underwater schools."""
+"""Coastal birds with 3D flocking boids, banking flight, and social foraging."""
 
 from __future__ import annotations
 
@@ -9,6 +9,12 @@ from math import cos, hypot, sin
 from biome_sim.aquatic import AquaticLife, Fish, Point, School
 from biome_sim.core.prng import Mulberry32
 from biome_sim.terrain.terrain import Terrain
+
+FLOCK_SEP_RADIUS = 3.0
+FLOCK_ALIGN_RADIUS = 11.5
+FLOCK_COH_RADIUS = 16.0
+RECRUIT_RADIUS = 20.0
+MAX_COLONY_BIRDS = 7
 
 
 class Flight(StrEnum):
@@ -32,14 +38,16 @@ class Bird:
     prey: int | None = None
     carrying: bool = False
     pause: float = 0.0
+    bank: float = 0.0
+    gliding: bool = False
 
 
 @dataclass(slots=True)
 class Colony:
     nest: Point
     birds: list[Bird] = field(default_factory=list)
-    provisions: float = 0.22
-    nest_cooldown: float = 36.0
+    provisions: float = 0.24
+    nest_cooldown: float = 34.0
 
 
 class CoastalBirds:
@@ -52,6 +60,8 @@ class CoastalBirds:
         self.deliveries = 0
         self.hatches = 0
         self.deaths = 0
+        self.recruits = 0
+        self.dispersals = 0
         self._next_id = 1
         stride = max(1, terrain.params.grid // 53)
         sites: list[Point] = []
@@ -74,7 +84,7 @@ class CoastalBirds:
         sites.sort(key=lambda site: self.rng.random())
         for nest in sites:
             if any(
-                hypot(nest[0] - other.nest[0], nest[2] - other.nest[2]) < 31
+                hypot(nest[0] - other.nest[0], nest[2] - other.nest[2]) < 26
                 for other in self.colonies
             ):
                 continue
@@ -82,7 +92,7 @@ class CoastalBirds:
             self.colonies.append(colony)
             for female in (True, False, True, False):
                 self._hatch(colony, female, self._random(42, 126))
-            if len(self.colonies) >= 2:
+            if len(self.colonies) >= 3:
                 break
 
     def _random(self, low: float, high: float) -> float:
@@ -103,9 +113,9 @@ class CoastalBirds:
                 self._perch(colony, self._next_id),
                 (0.0, 0.0, 0.0),
                 age,
-                self._random(285, 440),
-                self._random(0.16, 0.33),
-                pause=self._random(0.6, 2.8),
+                self._random(295, 455),
+                self._random(0.16, 0.31),
+                pause=self._random(0.5, 2.4),
             )
         )
         self._next_id += 1
@@ -119,11 +129,26 @@ class CoastalBirds:
         )
 
     def step(self, dt: float, time: float, light: float, rain: float) -> None:
+        flock_snapshot = [
+            (
+                bird.id,
+                bird.position[0],
+                bird.position[1],
+                bird.position[2],
+                bird.velocity[0],
+                bird.velocity[1],
+                bird.velocity[2],
+                bird.flight,
+            )
+            for colony in self.colonies
+            for bird in colony.birds
+            if bird.flight != Flight.ROOST and bird.age >= 16
+        ]
         for colony in self.colonies:
-            colony.nest_cooldown = max(0, colony.nest_cooldown - dt)
+            colony.nest_cooldown = max(0.0, colony.nest_cooldown - dt)
             for bird in colony.birds:
                 bird.age += dt
-                bird.hunger += dt * (0.0030 if bird.age < 16 else 0.0039)
+                bird.hunger += dt * (0.0028 if bird.age < 16 else 0.0036)
             alive = [
                 bird
                 for bird in colony.birds
@@ -132,20 +157,59 @@ class CoastalBirds:
             self.deaths += len(colony.birds) - len(alive)
             colony.birds = alive
             for bird in alive:
-                self._act(bird, colony, dt, time, light, rain)
+                self._act(bird, colony, dt, time, light, rain, flock_snapshot)
             sexes = {
-                bird.female for bird in alive if bird.age >= 30 and bird.hunger < 0.68
+                bird.female for bird in alive if bird.age >= 30 and bird.hunger < 0.70
             }
             if (
                 len(sexes) == 2
-                and len(alive) < 7
-                and colony.provisions >= 0.5
+                and len(alive) < MAX_COLONY_BIRDS
+                and colony.provisions >= 0.48
                 and colony.nest_cooldown <= 0
             ):
                 self._hatch(colony, self.rng.random() < 0.5)
-                colony.provisions -= 0.5
-                colony.nest_cooldown = self._random(27, 47)
+                colony.provisions -= 0.48
+                colony.nest_cooldown = self._random(28, 46)
                 self.hatches += 1
+        self._disperse_colonies()
+
+    def _disperse_colonies(self) -> None:
+        if len(self.colonies) < 2:
+            return
+        # 1. Rescue single-sex stranded colonies by pairing with an opposite-sex colony
+        for colony in self.colonies:
+            adults = [b for b in colony.birds if b.age >= 24]
+            sexes = {b.female for b in adults}
+            if len(sexes) != 1 or any(b.age < 24 for b in colony.birds):
+                continue
+            only_sex = next(iter(sexes))
+            for target in self.colonies:
+                if target is colony or len(target.birds) >= MAX_COLONY_BIRDS:
+                    continue
+                target_sexes = {b.female for b in target.birds if b.age >= 24}
+                if (not only_sex) in target_sexes and only_sex not in target_sexes:
+                    migrant = next((b for b in adults if not b.carrying), adults[0])
+                    colony.birds.remove(migrant)
+                    migrant.flight = Flight.PATROL
+                    target.birds.append(migrant)
+                    self.dispersals += 1
+                    break
+        # 2. Pioneer an empty cliff nest from a thriving colony
+        empty = [c for c in self.colonies if not c.birds]
+        if not empty:
+            return
+        for colony in self.colonies:
+            females = [b for b in colony.birds if b.age >= 24 and b.female and not b.carrying]
+            males = [b for b in colony.birds if b.age >= 24 and not b.female and not b.carrying]
+            if len(colony.birds) >= MAX_COLONY_BIRDS - 2 and len(females) >= 2 and len(males) >= 2:
+                dest = empty.pop(0)
+                for migrant in (females[0], males[0]):
+                    colony.birds.remove(migrant)
+                    migrant.flight = Flight.PATROL
+                    dest.birds.append(migrant)
+                    self.dispersals += 1
+                if not empty:
+                    break
 
     def _prey(self, bird: Bird) -> tuple[School, Fish] | None:
         x, _, z = bird.position
@@ -154,7 +218,7 @@ class CoastalBirds:
             for school in self.aquatic.schools
             if len(school.fish) >= 3
             for fish in school.fish
-            if fish.y >= -5.9
+            if fish.y >= -6.1
         ]
         retained = next(
             ((group, fish) for group, fish in candidates if fish.id == bird.prey), None
@@ -167,6 +231,65 @@ class CoastalBirds:
             default=None,
         )
 
+    def _flock_bias(
+        self,
+        bird: Bird,
+        flock_snapshot: list[tuple[int, float, float, float, float, float, float, Flight]],
+        *,
+        recruit: bool,
+    ) -> tuple[float, float, float, Point | None]:
+        bx, by, bz = bird.position
+        sep_x = sep_y = sep_z = 0.0
+        ali_x = ali_y = ali_z = 0.0
+        coh_x = coh_y = coh_z = 0.0
+        n_align = 0
+        n_coh = 0
+        best_dive: Point | None = None
+        best_dive_d2 = RECRUIT_RADIUS * RECRUIT_RADIUS
+
+        for oid, ox, oy, oz, ovx, ovy, ovz, oflight in flock_snapshot:
+            if oid == bird.id:
+                continue
+            dx, dy, dz = ox - bx, oy - by, oz - bz
+            d2 = dx * dx + dy * dy + dz * dz
+            if d2 < 1e-6:
+                continue
+            dist = hypot(dx, dy, dz)
+            if dist < FLOCK_SEP_RADIUS:
+                rep = ((FLOCK_SEP_RADIUS - dist) / FLOCK_SEP_RADIUS) / dist
+                sep_x -= dx * rep * 3.8
+                sep_y -= dy * rep * 2.0
+                sep_z -= dz * rep * 3.8
+            if dist < FLOCK_ALIGN_RADIUS and oflight in (Flight.PATROL, Flight.HUNT):
+                ali_x += ovx
+                ali_y += ovy
+                ali_z += ovz
+                n_align += 1
+            if dist < FLOCK_COH_RADIUS and oflight in (Flight.PATROL, Flight.HUNT):
+                coh_x += ox
+                coh_y += oy
+                coh_z += oz
+                n_coh += 1
+            if recruit and oflight == Flight.DIVE and d2 < best_dive_d2:
+                best_dive_d2 = d2
+                best_dive = (ox, oy, oz)
+
+        vx, vy, vz = bird.velocity
+        steer_x = sep_x
+        steer_y = sep_y
+        steer_z = sep_z
+        if n_align > 0:
+            inv = 1.0 / n_align
+            steer_x += (ali_x * inv - vx) * 0.42
+            steer_y += (ali_y * inv - vy) * 0.25
+            steer_z += (ali_z * inv - vz) * 0.42
+        if n_coh > 0:
+            inv = 1.0 / n_coh
+            steer_x += (coh_x * inv - bx) * 0.18
+            steer_y += (coh_y * inv - by) * 0.14
+            steer_z += (coh_z * inv - bz) * 0.18
+        return steer_x, steer_y, steer_z, best_dive
+
     def _act(
         self,
         bird: Bird,
@@ -175,67 +298,112 @@ class CoastalBirds:
         time: float,
         light: float,
         rain: float,
+        flock_snapshot: list[tuple[int, float, float, float, float, float, float, Flight]],
     ) -> None:
         if bird.age < 16:
             return
         if bird.pause > 0:
             bird.pause = max(0, bird.pause - dt)
             if bird.flight == Flight.ROOST:
+                bird.bank = 0.0
+                bird.gliding = False
                 return
         if bird.carrying or (light < 0.19 or rain > 0.88) and bird.hunger < 0.64:
-            self._return(bird, colony, dt)
+            self._return(bird, colony, dt, time)
             return
-        if bird.hunger >= 0.40 or bird.flight == Flight.DIVE:
+
+        sep_x, sep_y, sep_z, recruit_dive = self._flock_bias(
+            bird, flock_snapshot, recruit=bird.hunger >= 0.24
+        )
+        hunt_threshold = 0.34 if colony.provisions < 0.50 else 0.38
+        if bird.hunger >= hunt_threshold or bird.flight == Flight.DIVE:
             quarry = self._prey(bird)
             if quarry is not None:
                 group, fish = quarry
                 bird.prey = fish.id
                 x, _, z = bird.position
-                diving = (
-                    bird.flight == Flight.DIVE or hypot(fish.x - x, fish.z - z) <= 4.3
-                )
+                dist_h = hypot(fish.x - x, fish.z - z)
+                diving = bird.flight == Flight.DIVE or dist_h <= 4.8
                 bird.flight = Flight.DIVE if diving else Flight.HUNT
+                # Lead-intercept moving fish boids rather than trailing their tail
+                lead_t = min(0.55, dist_h / 7.2) if diving else min(0.45, dist_h / 6.0)
+                aim_x = fish.x + fish.vx * lead_t
+                aim_y = fish.y + fish.vy * lead_t * 0.65
+                aim_z = fish.z + fish.vz * lead_t
+                bias = (0.0, 0.0, 0.0) if diving else (sep_x * 0.6, sep_y * 0.5, sep_z * 0.6)
                 self._move(
-                    bird, (fish.x, fish.y if diving else 5.4, fish.z), dt, diving=diving
+                    bird,
+                    (aim_x, aim_y if diving else 5.2, aim_z),
+                    dt,
+                    time,
+                    diving=diving,
+                    steer_bias=bias,
                 )
                 x, y, z = bird.position
                 if (
                     diving
-                    and hypot(x - fish.x, z - fish.z) < 0.70
-                    and abs(y - fish.y) < 0.70
+                    and hypot(x - fish.x, z - fish.z) < 0.88
+                    and abs(y - fish.y) < 0.82
                 ):
                     if self.aquatic.catch(group, fish):
                         self.catches += 1
                         bird.carrying = True
-                        bird.hunger = max(0, bird.hunger - 0.15)
+                        bird.hunger = max(0, bird.hunger - 0.18)
                         bird.prey = None
                         bird.flight = Flight.RETURN
                 return
-        x, y, z = colony.nest
-        angle = time * 0.16 + bird.id * 1.67
-        bird.flight = Flight.PATROL
-        self._move(
-            bird,
-            (
-                x + 9.2 * cos(angle),
-                y + 4.7 + 1.1 * sin(angle * 0.7),
-                z + 9.2 * sin(angle),
-            ),
-            dt,
-        )
 
-    def _return(self, bird: Bird, colony: Colony, dt: float) -> None:
+        x, y, z = colony.nest
+        bx, by, bz = bird.position
+        bird.flight = Flight.PATROL
+        if recruit_dive is not None:
+            self.recruits += 1
+            goal = (recruit_dive[0], max(y + 4.2, 5.0), recruit_dive[2])
+            self._move(bird, goal, dt, time, steer_bias=(sep_x, sep_y, sep_z))
+            return
+
+        # Open-coast boid patrol: smooth heading momentum + soft coastal/reef attraction + thermals
+        school_anchor = min(
+            (s.anchor for s in self.aquatic.schools if s.fish),
+            key=lambda a: (a[0] - x) ** 2 + (a[2] - z) ** 2,
+            default=(x, y, z),
+        )
+        home_x = x * 0.55 + school_anchor[0] * 0.45
+        home_z = z * 0.55 + school_anchor[2] * 0.45
+        dist_home = hypot(home_x - bx, home_z - bz)
+        vx, _, vz = bird.velocity
+        cur_spd = hypot(vx, vz)
+        if cur_spd < 0.4:
+            heading = (bird.id * 1.93 + time * 0.25)
+            fwd_x, fwd_z = cos(heading) * 5.2, sin(heading) * 5.2
+        else:
+            fwd_x, fwd_z = vx, vz
+
+        # Gentle swirl tangential to patrol center plus tether when drifting > 16 units
+        dx_h, dz_h = home_x - bx, home_z - bz
+        tangent_x, tangent_z = -dz_h, dx_h
+        t_mag = max(1e-4, hypot(tangent_x, tangent_z))
+        pull = max(0.0, (dist_home - 13.5) * 0.35)
+        thermal_y = max(y + 4.4, 5.6) + 1.45 * sin(time * 0.36 + bird.id * 1.3)
+        goal_x = bx + fwd_x * 1.2 + (tangent_x / t_mag) * 3.8 + dx_h * (0.16 + pull * 0.08) + sep_x * 2.2
+        goal_z = bz + fwd_z * 1.2 + (tangent_z / t_mag) * 3.8 + dz_h * (0.16 + pull * 0.08) + sep_z * 2.2
+        goal_y = thermal_y + sep_y * 1.5
+        self._move(bird, (goal_x, goal_y, goal_z), dt, time)
+
+    def _return(self, bird: Bird, colony: Colony, dt: float, time: float) -> None:
         nest = self._perch(colony, bird.id)
         bird.flight = Flight.RETURN
-        self._move(bird, nest, dt, landing=True)
+        self._move(bird, nest, dt, time, landing=True)
         if hypot(*(a - b for a, b in zip(bird.position, nest))) >= 0.62:
             return
         bird.position, bird.velocity, bird.flight = nest, (0.0, 0.0, 0.0), Flight.ROOST
-        bird.pause = 1.1
+        bird.bank = 0.0
+        bird.gliding = False
+        bird.pause = 0.9
         if bird.carrying:
-            colony.provisions = min(1.9, colony.provisions + 0.29)
+            colony.provisions = min(1.9, colony.provisions + 0.32)
             self.deliveries += 1
-            bird.hunger = max(0, bird.hunger - 0.42)
+            bird.hunger = max(0, bird.hunger - 0.44)
             bird.carrying = False
 
     def _move(
@@ -243,19 +411,33 @@ class CoastalBirds:
         bird: Bird,
         goal: Point,
         dt: float,
+        time: float,
         *,
         diving: bool = False,
         landing: bool = False,
+        steer_bias: Point = (0.0, 0.0, 0.0),
     ) -> None:
         x, y, z = bird.position
         tx, ty, tz = goal
-        dx, dz = tx - x, tz - z
+        dx, dz = tx - x + steer_bias[0], tz - z + steer_bias[2]
         distance = hypot(dx, dz)
-        speed = 6.6 if diving else 5.45
+        speed = 6.5 if diving else 5.45
         ratio = min(1.65, speed / max(0.1, distance))
-        prev_x, _, prev_z = bird.velocity
-        vx = prev_x + (dx * ratio - prev_x) * 0.32
-        vz = prev_z + (dz * ratio - prev_z) * 0.32
+        prev_x, prev_y, prev_z = bird.velocity
+        want_vx, want_vz = dx * ratio, dz * ratio
+        blend = 0.34 if diving else 0.24
+        vx = prev_x + (want_vx - prev_x) * blend
+        vz = prev_z + (want_vz - prev_z) * blend
+        h_mag = hypot(vx, vz)
+        if h_mag > speed:
+            vx *= speed / h_mag
+            vz *= speed / h_mag
+
+        # Aerodynamic bank roll proportional to lateral centripetal turn acceleration
+        turn_cross = (prev_x * (vz - prev_z) - prev_z * (vx - prev_x)) / max(1.0, hypot(prev_x, prev_z) * dt)
+        target_bank = max(-0.62, min(0.62, turn_cross * 0.14))
+        bird.bank += (target_bank - bird.bank) * min(1.0, 6.0 * dt)
+
         half = self.terrain.params.size * 0.5 - 0.1
         nx = max(-half, min(half, x + vx * dt))
         nz = max(-half, min(half, z + vz * dt))
@@ -265,8 +447,14 @@ class CoastalBirds:
         elif landing and distance < 3:
             target_y = max(floor + 0.5, ty)
         else:
-            target_y = max(floor + 1.5, 3.5 if distance > 2 else 0.8, ty)
-        rise = max(-8 if diving else -3.4, min(5.5, (target_y - y) * 2.4))
+            target_y = max(floor + 1.5, 3.5 if distance > 2 else 0.8, ty + steer_bias[1])
+        rise = max(-9.2 if diving else -3.4, min(5.5, (target_y - y) * 2.4))
         ny = max(floor + 0.32, y + rise * dt)
         bird.position = nx, ny, nz
         bird.velocity = (nx - x) / dt, (ny - y) / dt, (nz - z) / dt
+        bird.gliding = (
+            not diving
+            and not landing
+            and bird.velocity[1] <= 0.35
+            and sin(time * 0.85 + bird.id * 1.7) > 0.18
+        )
