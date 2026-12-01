@@ -168,10 +168,71 @@ class Overview:
                 local = (round(px - bounds.left), round(py - bounds.top))
                 pygame.draw.circle(overlay, (150, 174, 204, 48), local, 13)
                 pygame.draw.circle(overlay, (176, 186, 198, 125), local, 13, 1)
+
+        if selected is not None and selected in sim.animals and not sim.animals[selected].sheltered:
+            main_animal = sim.animals[selected]
+            main_pose = motion(sim, main_animal, self.terrain, elapsed)
+            mx, my = map_position(bounds, size, main_pose.x, main_pose.z)
+            rel_ids: list[int] = []
+            seen_rel = {selected}
+            for rid in (main_animal.bond_partner_id, main_animal.mother_id):
+                if rid is not None and rid not in seen_rel:
+                    seen_rel.add(rid)
+                    rel_ids.append(rid)
+            for other in sim.animals.values():
+                if other.mother_id == selected and other.id not in seen_rel:
+                    seen_rel.add(other.id)
+                    rel_ids.append(other.id)
+            for rid in rel_ids:
+                rel = sim.animals.get(rid)
+                if rel is None or rel.sheltered:
+                    continue
+                rpose = motion(sim, rel, self.terrain, elapsed)
+                rx, ry = map_position(bounds, size, rpose.x, rpose.z)
+                pygame.draw.line(
+                    overlay,
+                    (92, 214, 210, 195),
+                    (round(mx - bounds.left), round(my - bounds.top)),
+                    (round(rx - bounds.left), round(ry - bounds.top)),
+                    2,
+                )
+                pygame.draw.circle(
+                    overlay,
+                    (92, 224, 218, 225),
+                    (round(rx - bounds.left), round(ry - bounds.top)),
+                    4,
+                    1,
+                )
         screen.blit(overlay, bounds.topleft)
 
         prev_clip = screen.get_clip()
         screen.set_clip(bounds)
+        for lm in getattr(sim, "landmarks", None).landmarks if getattr(sim, "landmarks", None) else ():
+            lx, ly = map_position(bounds, size, lm.x, lm.z)
+            ix, iy = round(lx), round(ly)
+            if lm.kind == "peak":
+                pygame.draw.polygon(
+                    screen,
+                    (245, 232, 168),
+                    ((ix, iy - 4), (ix - 3, iy + 2), (ix + 3, iy + 2)),
+                    1,
+                )
+            elif lm.kind == "river":
+                pygame.draw.polygon(
+                    screen,
+                    (102, 224, 242),
+                    ((ix, iy - 3), (ix + 3, iy), (ix, iy + 3), (ix - 3, iy)),
+                    1,
+                )
+            elif lm.kind == "meadow":
+                pygame.draw.circle(screen, (176, 230, 138), (ix, iy), 3, 1)
+            else:
+                pygame.draw.polygon(
+                    screen,
+                    (228, 206, 146),
+                    ((ix, iy - 3), (ix + 3, iy), (ix, iy + 3), (ix - 3, iy)),
+                    1,
+                )
         for cell in sim.burrows:
             px, py = map_position(bounds, size, *sim.habitat.position(cell))
             pygame.draw.circle(screen, (214, 178, 122), (round(px), round(py)), 4, 1)
