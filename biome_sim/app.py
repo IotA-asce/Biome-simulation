@@ -528,6 +528,7 @@ def _run(
                 life.history,
                 view=history_view,
                 bottom=history_bottom,
+                sim=life,
             )
         if map_visible:
             if overview is None:

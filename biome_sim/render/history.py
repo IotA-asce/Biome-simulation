@@ -102,6 +102,7 @@ def draw_history(
     *,
     view: HistoryView = HistoryView.LAND,
     bottom: int = 55,
+    sim: object | None = None,
 ) -> None:
     samples = list(history)
     region = history_region(screen.get_size(), bottom)
@@ -119,7 +120,8 @@ def draw_history(
     newest = samples[-1]
     first = max(samples[0].second, newest.second - HISTORY_SECONDS)
     last = max(first + SAMPLE_SECONDS, newest.second)
-    row_height = (h - 57) // 3
+    evolution_footer = view == HistoryView.EVOLUTION and sim is not None and h >= 210
+    row_height = (h - (90 if evolution_footer else 57)) // 3
     plot_x, plot_right = min(125, w // 3 + 13), w - 39
     x_positions = [
         round(plot_x + (plot_right - plot_x) * (sample.second - first) / (last - first))
@@ -171,7 +173,54 @@ def draw_history(
     end = font.render(_clock(newest.second), True, MUTED)
     if newest.second > first:
         chart.blit(end, (plot_right - end.get_width(), h - 20))
+    if evolution_footer and sim is not None:
+        _draw_genetics_footer(chart, font, sim, w, h)
     screen.blit(chart, region)
+
+
+def _draw_genetics_footer(
+    chart: pygame.Surface, font: pygame.font.Font, sim: object, width: int, height: int
+) -> None:
+    by_island: dict[int, list] = {}
+    for animal in sim.animals.values():
+        if animal.species.value == "rabbit":
+            by_island.setdefault(sim.habitat.island_of(animal.cell), []).append(animal)
+    if len(by_island) >= 2:
+        ranked = sorted(by_island.items(), key=lambda item: -len(item[1]))[:2]
+        parts = [
+            f"Isl {isl}: coat {sum(a.traits.coat for a in grp)/len(grp):.2f} / spd {sum(a.traits.speed for a in grp)/len(grp):.2f}"
+            for isl, grp in sorted(ranked)
+        ]
+        div_text = "Divergence: " + " vs ".join(parts)
+    elif len(by_island) == 1:
+        isl, grp = next(iter(by_island.items()))
+        div_text = (
+            f"Isl {isl} rabbits ({len(grp)}): "
+            f"coat {sum(a.traits.coat for a in grp)/len(grp):.2f}, "
+            f"spd {sum(a.traits.speed for a in grp)/len(grp):.2f}"
+        )
+    else:
+        div_text = "Island divergence: waiting for rabbit colonies"
+
+    if sim.animals:
+        hero = max(
+            sim.animals.values(),
+            key=lambda a: (a.biography.score(), a.biography.offspring, a.age),
+        )
+        feats = hero.biography.escapes + hero.biography.hunts + hero.biography.crossings
+        hero_text = (
+            f"Legend: #{hero.id} {hero.variant_name} {hero.species.value} "
+            f"· G{hero.generation} · {hero.biography.offspring} off, {feats} feats"
+        )
+    else:
+        hero_text = "Legend: none living"
+
+    while font.size(div_text)[0] > width - 22 and len(div_text) > 12:
+        div_text = div_text[:-2] + "…"
+    while font.size(hero_text)[0] > width - 22 and len(hero_text) > 12:
+        hero_text = hero_text[:-2] + "…"
+    chart.blit(font.render(div_text, True, RABBIT_COLOR), (11, height - 56))
+    chart.blit(font.render(hero_text, True, INK), (11, height - 38))
 
 
 def _clock(seconds: int) -> str:
