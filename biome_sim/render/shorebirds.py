@@ -76,7 +76,7 @@ def draw_coastal_birds(
                 px = x + size * (side * cy + forward * sy)
                 pz = z + size * (-side * sy + forward * cy)
                 py = y + size * height
-                parts[shape].append(
+                parts.setdefault(shape, []).append(
                     Instance(
                         (px, py, pz),
                         tuple(axis * size for axis in scale),
@@ -87,57 +87,63 @@ def draw_coastal_birds(
                     )
                 )
 
-            part("body", 0, 0, -0.16, (0.21, 0.19, 0.57), ivory)
-            part("rock", 0, 0.025, -0.61, (0.17, 0.064, 0.25), slate)
-            part("body", 0, 0.12, 0.37, (0.145, 0.143, 0.185), ivory)
-            part(
-                "cone", 0, 0.072, 0.55, (0.066, 0.137, 0.053), bill, pitch_offset=-1.57
-            )
+            part("bird_body", 0, 0, -0.06, (0.21, 0.20, 0.56), ivory)
+            part("tail_fan", 0, 0.03, -0.50, (0.19 + (0.10 if bird.flight == Flight.RETURN else 0.0), 0.12, 0.28), slate)
+            part("body", 0, 0.13, 0.42, (0.135, 0.135, 0.175), ivory)
+            part("beak", 0, 0.09, 0.56, (0.056, 0.048, 0.18), bill, pitch_offset=0.08)
             for side in (-1, 1):
-                part("rock", side * 0.133, 0.19, 0.42, (0.039, 0.031, 0.033), slate)
+                part("body", side * 0.115, 0.18, 0.48, (0.032, 0.028, 0.030), slate)
                 if roost:
                     part(
-                        "body",
+                        "mammal_torso",
                         side * 0.17,
                         0.03,
                         -0.12,
-                        (0.079, 0.13, 0.39),
+                        (0.075, 0.115, 0.34),
                         slate,
                         roll=side * 0.37,
                     )
-                    part("rock", side * 0.10, -0.18, 0.10, (0.063, 0.044, 0.12), bill)
+                    part("limb", side * 0.09, -0.17, 0.04, (0.032, 0.10, 0.032), bill)
                 else:
-                    flap_amp = (1.0 - glide) * (0.24 if diving else 0.56) + glide * 0.07
-                    dihedral = 0.12 * glide
-                    stroke = sin(phase) * flap_amp + dihedral
-                    wing = "wing_left" if side < 0 else "wing_right"
+                    landing = bird.flight == Flight.RETURN
+                    flap_amp = (1.0 - glide) * (0.22 if diving else 0.46) + glide * 0.04
+                    dihedral = 0.09 * glide + 0.04
+                    stroke_in = sin(phase) * flap_amp + dihedral
+                    lag = -0.16 * cos(phase) * (1.0 - glide) + 0.04 * glide
+                    outer_roll = stroke_in + lag
+                    span = 0.42 if diving else 1.0
+                    sh_x, sh_y, sh_z = side * 0.14, 0.045, -0.02
                     part(
-                        wing,
-                        side * 0.15,
-                        0.035,
-                        -0.08,
-                        ((0.40 if diving else 1.0), 1, 0.93),
+                        "wing_inner_left" if side < 0 else "wing_inner_right",
+                        sh_x,
+                        sh_y,
+                        sh_z,
+                        (span, 1.0, 0.96),
                         slate,
-                        roll=side * stroke,
+                        roll=side * stroke_in,
                     )
+                    wx = sh_x + side * 0.55 * span * cos(stroke_in)
+                    wy = sh_y + 0.55 * span * sin(stroke_in)
                     part(
-                        wing,
-                        side * 0.14,
-                        0.055,
-                        -0.07,
-                        ((0.22 if diving else 0.56), 1, 0.75),
-                        ivory,
-                        roll=side * stroke,
+                        "wing_outer_left" if side < 0 else "wing_outer_right",
+                        wx,
+                        wy,
+                        sh_z,
+                        (span * 0.96, 1.0, 0.94),
+                        ivory if not diving else slate,
+                        roll=side * outer_roll,
                     )
+                    if landing:
+                        part("limb", side * 0.08, -0.18, -0.04, (0.028, 0.11, 0.028), bill, pitch_offset=0.45)
             if bird.carrying:
                 part(
-                    "rock",
+                    "fish_body",
                     0,
-                    -0.032,
-                    0.69,
-                    (0.095, 0.069, 0.20),
+                    -0.02,
+                    0.74,
+                    (0.065, 0.075, 0.21),
                     (0.31, 0.62, 0.65),
-                    pitch_offset=0.31,
+                    pitch_offset=0.22,
                 )
     for sx, sz, st in life.splashes:
         age = time - st

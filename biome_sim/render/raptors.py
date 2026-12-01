@@ -75,7 +75,7 @@ def draw_berries_and_hawks(
             px = x + size * (side * cy + forward * sy)
             pz = z + size * (-side * sy + forward * cy)
             py = y + size * height
-            parts[shape].append(
+            parts.setdefault(shape, []).append(
                 Instance(
                     (px, py, pz),
                     tuple(ax * size for ax in scale),
@@ -86,19 +86,41 @@ def draw_berries_and_hawks(
                 )
             )
 
-        part("body", 0, 0, -0.14, (0.20, 0.18, 0.56), HAWK_CHESTNUT)
-        part("body", 0, -0.05, 0.08, (0.17, 0.12, 0.35), HAWK_CREAM)
-        part("rock", 0, 0.03, -0.64, (0.23, 0.055, 0.30), HAWK_DARK)
-        part("body", 0, 0.12, 0.36, (0.14, 0.14, 0.18), HAWK_CHESTNUT)
-        part("cone", 0, 0.07, 0.55, (0.065, 0.14, 0.055), HAWK_BEAK, pitch_off=-1.65)
+        part("bird_body", 0, 0, -0.06, (0.21, 0.19, 0.56), HAWK_CHESTNUT)
+        part("bird_body", 0, -0.05, 0.10, (0.17, 0.13, 0.34), HAWK_CREAM)
+        part("tail_fan", 0, 0.03, -0.52, (0.26 if not stoop else 0.15, 0.12, 0.32), HAWK_DARK)
+        part("body", 0, 0.13, 0.41, (0.135, 0.135, 0.175), HAWK_CHESTNUT)
+        part("beak", 0, 0.09, 0.56, (0.058, 0.052, 0.18), HAWK_BEAK, pitch_off=0.14)
         for side in (-1, 1):
+            part("body", side * 0.11, 0.17, 0.46, (0.032, 0.028, 0.030), HAWK_DARK)
             if perched:
-                part("body", side * 0.18, 0.03, -0.14, (0.075, 0.14, 0.44), HAWK_DARK, roll=side * 0.32)
+                part("mammal_torso", side * 0.17, 0.03, -0.14, (0.075, 0.12, 0.38), HAWK_DARK, roll=side * 0.32)
+                part("limb", side * 0.09, -0.18, 0.04, (0.035, 0.11, 0.035), HAWK_BEAK)
             else:
-                flap_amp = (1.0 - glide) * 0.42 + glide * 0.05
-                dihedral = 0.11 * glide
-                flap = sin(phase) * flap_amp + dihedral
-                wing = "wing_left" if side < 0 else "wing_right"
-                span = 0.46 if stoop else 1.24
-                part(wing, side * 0.16, 0.04, -0.06, (span, 1.0, 1.04), HAWK_CHESTNUT, roll=side * flap)
-                part(wing, side * 0.15, 0.02, -0.08, (span * 0.72, 1.0, 0.82), HAWK_CREAM, roll=side * flap)
+                flap_amp = (1.0 - glide) * 0.38 + glide * 0.04
+                dihedral = 0.09 * glide + 0.05
+                stroke_in = sin(phase) * flap_amp + dihedral
+                lag = -0.14 * cos(phase) * (1.0 - glide) + 0.04 * glide
+                outer_roll = stroke_in + lag
+                span = 0.46 if stoop else 1.15
+                sh_x, sh_y, sh_z = side * 0.14, 0.045, -0.02
+                part(
+                    "wing_inner_left" if side < 0 else "wing_inner_right",
+                    sh_x,
+                    sh_y,
+                    sh_z,
+                    (span, 1.0, 1.04),
+                    HAWK_CHESTNUT,
+                    roll=side * stroke_in,
+                )
+                wx = sh_x + side * 0.55 * span * cos(stroke_in)
+                wy = sh_y + 0.55 * span * sin(stroke_in)
+                part(
+                    "wing_outer_left" if side < 0 else "wing_outer_right",
+                    wx,
+                    wy,
+                    sh_z,
+                    (span * 1.02, 1.0, 1.00),
+                    HAWK_DARK if not stoop else HAWK_CHESTNUT,
+                    roll=side * outer_roll,
+                )

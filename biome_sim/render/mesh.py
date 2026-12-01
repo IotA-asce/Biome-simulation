@@ -213,6 +213,351 @@ def wing_mesh(side: int) -> tuple[array, array]:
     return vertices, array("I", (0, 1, 3, 1, 2, 3, 0, 3, 4))
 
 
+def _loft_z(
+    rings: tuple[tuple[float, float, float, float], ...], sides: int = 10
+) -> tuple[array, array]:
+    """Sweep elliptical cross-sections (z, y_offset, rx, ry) along +Z."""
+    vertices = array("f")
+    indices = array("I")
+    ring_count = len(rings)
+    pos_grid: list[list[Vec3]] = []
+    for z, y_off, rx, ry in rings:
+        ring_pts = []
+        for col in range(sides):
+            ang = tau * col / sides
+            ring_pts.append((rx * cos(ang), y_off + ry * sin(ang), z))
+        pos_grid.append(ring_pts)
+
+    for r_idx, ring_pts in enumerate(pos_grid):
+        z, _, rx, ry = rings[r_idx]
+        r_prev = max(0, r_idx - 1)
+        r_next = min(ring_count - 1, r_idx + 1)
+        for col in range(sides):
+            ang = tau * col / sides
+            tc_x, tc_y = -rx * sin(ang), ry * cos(ang)
+            p0 = pos_grid[r_prev][col]
+            p1 = pos_grid[r_next][col]
+            tz_x, tz_y, tz_z = p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]
+            nx = tc_y * tz_z
+            ny = -tc_x * tz_z
+            nz = tc_x * tz_y - tc_y * tz_x
+            mag = sqrt(nx * nx + ny * ny + nz * nz)
+            if mag < 1e-6:
+                nrm = (cos(ang), sin(ang), 0.0)
+            else:
+                nrm = (nx / mag, ny / mag, nz / mag)
+            vertices.extend((*ring_pts[col], *nrm))
+
+    for r_idx in range(ring_count - 1):
+        row_a = r_idx * sides
+        row_b = (r_idx + 1) * sides
+        for col in range(sides):
+            nxt = (col + 1) % sides
+            indices.extend(
+                (row_a + col, row_b + col, row_a + nxt, row_a + nxt, row_b + col, row_b + nxt)
+            )
+
+    tail_z, tail_y, _, _ = rings[0]
+    tail_center = len(vertices) // 6
+    vertices.extend((0.0, tail_y, tail_z, 0.0, 0.0, -1.0))
+    for col in range(sides):
+        x, y, z = pos_grid[0][col]
+        vertices.extend((x, y, z, 0.0, 0.0, -1.0))
+    for col in range(sides):
+        indices.extend((tail_center, tail_center + 1 + ((col + 1) % sides), tail_center + 1 + col))
+
+    nose_z, nose_y, _, _ = rings[-1]
+    nose_center = len(vertices) // 6
+    vertices.extend((0.0, nose_y, nose_z, 0.0, 0.0, 1.0))
+    for col in range(sides):
+        x, y, z = pos_grid[-1][col]
+        vertices.extend((x, y, z, 0.0, 0.0, 1.0))
+    for col in range(sides):
+        indices.extend((nose_center, nose_center + 1 + col, nose_center + 1 + ((col + 1) % sides)))
+    return vertices, indices
+
+
+def _prism_tris(
+    tris: tuple[tuple[Vec3, Vec3, Vec3], ...],
+) -> tuple[array, array]:
+    vertices = array("f")
+    indices = array("I")
+    for a, b, c in tris:
+        ux, uy, uz = b[0] - a[0], b[1] - a[1], b[2] - a[2]
+        vx, vy, vz = c[0] - a[0], c[1] - a[1], c[2] - a[2]
+        nx = uy * vz - uz * vy
+        ny = uz * vx - ux * vz
+        nz = ux * vy - uy * vx
+        mag = sqrt(nx * nx + ny * ny + nz * nz)
+        nrm = (0.0, 1.0, 0.0) if mag < 1e-7 else (nx / mag, ny / mag, nz / mag)
+        base = len(vertices) // 6
+        for pt in (a, b, c):
+            vertices.extend((*pt, *nrm))
+        indices.extend((base, base + 1, base + 2))
+    return vertices, indices
+
+
+def fish_body() -> tuple[array, array]:
+    return _loft_z(
+        (
+            (-1.00, 0.00, 0.16, 0.24),
+            (-0.62, 0.02, 0.50, 0.64),
+            (-0.10, 0.06, 0.90, 0.96),
+            (0.38, 0.04, 1.00, 0.95),
+            (0.76, -0.02, 0.66, 0.62),
+            (1.00, -0.04, 0.18, 0.22),
+        ),
+        sides=10,
+    )
+
+
+def fish_tail() -> tuple[array, array]:
+    r_l = (-0.16, 0.0, 0.04)
+    r_r = (0.16, 0.0, 0.04)
+    r_t = (0.0, 0.24, 0.02)
+    r_b = (0.0, -0.24, 0.02)
+    up_tip = (0.0, 0.96, -1.0)
+    lo_tip = (0.0, -0.96, -1.0)
+    n_l = (-0.06, 0.0, -0.46)
+    n_r = (0.06, 0.0, -0.46)
+    return _prism_tris(
+        (
+            (r_r, n_r, up_tip),
+            (r_t, r_r, up_tip),
+            (r_l, up_tip, n_l),
+            (r_l, r_t, up_tip),
+            (r_r, lo_tip, n_r),
+            (r_r, r_b, lo_tip),
+            (r_l, n_l, lo_tip),
+            (r_b, r_l, lo_tip),
+        )
+    )
+
+
+def fin_blade() -> tuple[array, array]:
+    f_l = (-0.12, 0.0, 0.52)
+    f_r = (0.12, 0.0, 0.52)
+    b_l = (-0.08, 0.0, -0.68)
+    b_r = (0.08, 0.0, -0.68)
+    tip = (0.0, 1.0, -0.35)
+    return _prism_tris(
+        (
+            (f_l, b_l, tip),
+            (b_r, f_r, tip),
+            (f_r, f_l, tip),
+            (b_l, b_r, tip),
+        )
+    )
+
+
+def bird_body() -> tuple[array, array]:
+    return _loft_z(
+        (
+            (-1.00, 0.05, 0.22, 0.18),
+            (-0.52, 0.02, 0.66, 0.56),
+            (0.05, -0.02, 0.96, 0.88),
+            (0.52, -0.04, 1.00, 0.96),
+            (0.86, 0.04, 0.62, 0.60),
+            (1.00, 0.08, 0.20, 0.20),
+        ),
+        sides=10,
+    )
+
+
+def wing_inner(side: int) -> tuple[array, array]:
+    # Cambered tapered inner wing from shoulder x=0 to carpal wrist x=side*0.56
+    t = (
+        (0.0, 0.038, 0.22),
+        (side * 0.56, 0.032, 0.19),
+        (side * 0.56, 0.015, -0.17),
+        (0.0, 0.010, -0.22),
+    )
+    b = (
+        (0.0, -0.016, 0.21),
+        (side * 0.56, -0.010, 0.18),
+        (side * 0.56, -0.008, -0.16),
+        (0.0, -0.014, -0.21),
+    )
+    a, c, d, e = t
+    ua, uc, ud, ue = b
+    tris = (
+        (a, c, d),
+        (a, d, e),
+        (uc, ua, ud),
+        (ud, ua, ue),
+        (a, ua, uc),
+        (a, uc, c),
+        (d, ud, ue),
+        (d, ue, e),
+        (c, uc, ud),
+        (c, ud, d),
+    )
+    return _prism_tris(tris if side > 0 else tuple((p2, p1, p0) for p0, p1, p2 in tris))
+
+
+def wing_outer(side: int) -> tuple[array, array]:
+    # Swept tapered primary airfoil hinged cleanly at carpal wrist (0,0,0) -> x=side*0.68
+    t = (
+        (0.0, 0.032, 0.19),
+        (side * 0.34, 0.022, 0.09),
+        (side * 0.68, 0.010, -0.15),
+        (side * 0.42, 0.005, -0.29),
+        (0.0, 0.015, -0.17),
+    )
+    b = (
+        (0.0, -0.010, 0.18),
+        (side * 0.34, -0.008, 0.08),
+        (side * 0.68, -0.006, -0.15),
+        (side * 0.42, -0.008, -0.28),
+        (0.0, -0.008, -0.16),
+    )
+    a, c, tip, d, e = t
+    ua, uc, utip, ud, ue = b
+    tris = (
+        (a, c, e),
+        (c, d, e),
+        (c, tip, d),
+        (uc, ua, ue),
+        (ud, uc, ue),
+        (tip, uc, ud),
+        (a, ua, uc),
+        (a, uc, c),
+        (c, uc, utip),
+        (c, utip, tip),
+        (tip, utip, ud),
+        (tip, ud, d),
+        (d, ud, ue),
+        (d, ue, e),
+    )
+    return _prism_tris(tris if side > 0 else tuple((p2, p1, p0) for p0, p1, p2 in tris))
+
+
+def tail_fan() -> tuple[array, array]:
+    b_t = (0.0, 0.028, 0.06)
+    b_b = (0.0, -0.024, 0.06)
+    l_f = (-0.86, 0.006, -0.92)
+    m_f = (0.0, 0.018, -1.00)
+    r_f = (0.86, 0.006, -0.92)
+    return _prism_tris(
+        (
+            (b_t, r_f, m_f),
+            (b_t, m_f, l_f),
+            (b_b, m_f, r_f),
+            (b_b, l_f, m_f),
+        )
+    )
+
+
+def beak_mesh() -> tuple[array, array]:
+    top = (0.0, 0.46, 0.0)
+    bot = (0.0, -0.44, 0.0)
+    lft = (-0.48, 0.0, 0.0)
+    rgt = (0.48, 0.0, 0.0)
+    tip = (0.0, -0.14, 1.00)
+    return _prism_tris(
+        (
+            (top, rgt, tip),
+            (lft, top, tip),
+            (rgt, bot, tip),
+            (bot, lft, tip),
+            (top, lft, bot),
+            (top, bot, rgt),
+        )
+    )
+
+
+def mammal_torso() -> tuple[array, array]:
+    return _loft_z(
+        (
+            (-1.00, 0.04, 0.42, 0.46),
+            (-0.56, 0.08, 0.90, 0.94),
+            (0.00, 0.02, 0.78, 0.82),
+            (0.56, -0.04, 0.98, 1.00),
+            (0.92, 0.04, 0.66, 0.68),
+            (1.04, 0.10, 0.24, 0.26),
+        ),
+        sides=12,
+    )
+
+
+def snout_wedge() -> tuple[array, array]:
+    return _loft_z(
+        (
+            (-0.45, 0.02, 0.95, 0.90),
+            (0.10, -0.02, 0.72, 0.68),
+            (0.68, -0.06, 0.46, 0.42),
+            (1.00, -0.08, 0.24, 0.22),
+        ),
+        sides=8,
+    )
+
+
+def ear_blade() -> tuple[array, array]:
+    # Rounded, softly cupped ear extending from base y=0 to rounded apex y=1
+    rings = (
+        (0.00, 0.56, 0.44),
+        (0.28, 0.72, 0.42),
+        (0.62, 0.62, 0.32),
+        (0.88, 0.36, 0.20),
+        (1.00, 0.14, 0.12),
+    )
+    sides = 8
+    vertices = array("f")
+    indices = array("I")
+    for idx, (y, rx, rz) in enumerate(rings):
+        z_cup = -0.08 * sin(pi * (idx / (len(rings) - 1)))
+        for col in range(sides):
+            ang = tau * col / sides
+            cx, cz = cos(ang), sin(ang)
+            ny = 0.28 * (idx / (len(rings) - 1))
+            inv = 1.0 / (cx * cx + cz * cz + ny * ny) ** 0.5
+            vertices.extend((rx * cx, y, rz * cz + z_cup, cx * inv, ny * inv, cz * inv))
+    for r_idx in range(len(rings) - 1):
+        ra = r_idx * sides
+        rb = (r_idx + 1) * sides
+        for col in range(sides):
+            nxt = (col + 1) % sides
+            indices.extend((ra + col, ra + nxt, rb + col, ra + nxt, rb + nxt, rb + col))
+    return vertices, indices
+
+
+def brush_tail() -> tuple[array, array]:
+    return _loft_z(
+        (
+            (-1.00, 0.10, 0.16, 0.16),
+            (-0.62, 0.14, 0.64, 0.64),
+            (-0.26, 0.08, 0.88, 0.86),
+            (0.00, 0.00, 0.32, 0.34),
+        ),
+        sides=8,
+    )
+
+
+def limb_taper() -> tuple[array, array]:
+    # Vertical Y-aligned muscular limb segment from hip/top (+1) to ankle/bottom (-1)
+    rings = (
+        (-1.00, 0.46),
+        (-0.35, 0.60),
+        (0.35, 0.84),
+        (1.00, 0.96),
+    )
+    sides = 8
+    vertices = array("f")
+    indices = array("I")
+    for y, r in rings:
+        for col in range(sides):
+            ang = tau * col / sides
+            cx, cz = cos(ang), sin(ang)
+            vertices.extend((r * cx, y, r * cz, cx, 0.0, cz))
+    for r_idx in range(len(rings) - 1):
+        ra = r_idx * sides
+        rb = (r_idx + 1) * sides
+        for col in range(sides):
+            nxt = (col + 1) % sides
+            indices.extend((ra + col, rb + col, ra + nxt, ra + nxt, rb + col, rb + nxt))
+    return vertices, indices
+
+
 def river_mesh(terrain: Terrain) -> tuple[array, array]:
     vertices, indices = array("f"), array("I")
     thresh = max(1, terrain.params.river_threshold)

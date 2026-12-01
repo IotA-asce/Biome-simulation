@@ -75,48 +75,60 @@ def draw_fish_models(
                 *,
                 yaw_off: float = 0.0,
                 pitch_off: float = 0.0,
+                roll_off: float = 0.0,
             ) -> None:
                 s_r, h_r = cr * side - sr * height, sr * side + cr * height
                 h_p, f_p = cp * h_r + sp * forward, -sp * h_r + cp * forward
                 px = x + size * (s_r * cy + f_p * sy)
                 pz = z + size * (-s_r * sy + f_p * cy)
                 py = y + size * h_p
-                parts[shape].append(
+                parts.setdefault(shape, []).append(
                     Instance(
                         (px, py, pz),
                         tuple(axis * size for axis in scale),
                         part_color,
                         yaw + yaw_off,
                         pitch + pitch_off,
-                        roll=roll,
+                        roll=roll + roll_off,
                     )
                 )
 
-            part("body", 0.0, 0.0, 0.0, (0.19, 0.23, 0.57), color)
+            part("fish_body", 0.0, 0.0, 0.0, (0.175, 0.22, 0.58), color)
             part(
-                "rock",
-                swing * 0.55,
+                "fish_tail",
+                swing * 0.42,
                 0.0,
-                -0.64,
-                (0.06, 0.20, 0.24),
+                -0.46,
+                (0.085, 0.165, 0.26),
                 color,
-                yaw_off=swing * 1.8,
+                yaw_off=swing * 1.7,
             )
             part(
-                "cone",
+                "fin_blade",
                 0.0,
-                0.23,
-                0.0,
-                (0.055, 0.18, 0.23),
+                0.18,
+                -0.02,
+                (0.08, 0.20, 0.24),
                 (0.30, 0.51, 0.54),
-                pitch_off=-0.40,
+                pitch_off=-0.18,
             )
             for side in (-1, 1):
+                pect_roll = -side * (1.28 + 0.18 * sin(phase + 0.7))
                 part(
-                    "rock",
+                    "fin_blade",
                     side * 0.14,
-                    0.043,
+                    -0.05,
+                    0.18,
+                    (0.06, 0.16, 0.14),
+                    (0.45, 0.72, 0.74),
+                    pitch_off=-0.15,
+                    roll_off=pect_roll,
+                )
+                part(
+                    "body",
+                    side * 0.125,
+                    0.045,
                     0.34,
-                    (0.049, 0.049, 0.045),
+                    (0.044, 0.044, 0.044),
                     (0.069, 0.105, 0.101),
                 )

@@ -194,7 +194,7 @@ def animal_parts(
         color: Vec3,
         p: float = 0.0,
     ) -> None:
-        parts[shape].append(
+        parts.setdefault(shape, []).append(
             Instance(
                 world(x, y, z),
                 (size * w, size * h, size * length),
@@ -215,7 +215,7 @@ def animal_parts(
         limb_pitch = atan2(-(x * sy + z * cy), y)
         radius = width * size
         length = hypot(x, y, z) * 0.5 + radius * 0.45
-        parts["body"].append(
+        parts.setdefault("limb", []).append(
             Instance(
                 midpoint,
                 (radius, length, radius),
@@ -229,12 +229,12 @@ def animal_parts(
     if rabbit:
         tuck = pose.rise * 0.24
         crouch = 0.058 * (1.0 - min(1.0, pose.rise * 4)) if moving else 0.0
-        part("body", 0, 0.50 - crouch, -0.18, 0.38, 0.40 + crouch, 0.52, back)
-        part("body", 0, 0.48 - crouch, 0.15, 0.30, 0.32, 0.53 + pose.rise * 0.10, body)
-        part("body", 0, 0.54, -0.68, 0.18, 0.17, 0.17, cream)
+        part("mammal_torso", 0, 0.52 - crouch, 0.0, 0.35, 0.38 + crouch, 0.56, body)
+        part("body", 0, 0.49 - crouch, -0.24, 0.34, 0.36, 0.32, back)
+        part("body", 0, 0.54, -0.64, 0.18, 0.17, 0.17, cream)
         head_y = 0.46 if grazing else (0.90 if alert and not moving else 0.74 - crouch)
-        head_z = 0.64 if grazing else 0.43
-        part("body", 0, head_y, head_z, 0.26, 0.27, 0.29, body)
+        head_z = 0.64 if grazing else 0.44
+        part("body", 0, head_y, head_z, 0.25, 0.26, 0.28, body)
         part("body", 0, head_y - 0.10, head_z + 0.16, 0.19, 0.13, 0.17, cream)
         for side in (-1, 1):
             ear_pitch = (
@@ -243,24 +243,24 @@ def animal_parts(
                 else (0.18 if alert and not moving else -0.13)
             )
             part(
-                "body",
+                "ear",
                 side * 0.12,
-                head_y + 0.43,
-                head_z - 0.09,
-                0.081,
-                0.33,
-                0.071,
+                head_y + 0.14,
+                head_z - 0.07,
+                0.135,
+                0.42,
+                0.105,
                 body,
                 ear_pitch,
             )
             part(
-                "body",
+                "ear",
                 side * 0.12,
-                head_y + 0.44,
-                head_z - 0.032,
-                0.050,
-                0.25,
-                0.025,
+                head_y + 0.14,
+                head_z - 0.025,
+                0.078,
+                0.32,
+                0.055,
                 (0.72, 0.41, 0.38),
                 ear_pitch,
             )
@@ -274,13 +274,21 @@ def animal_parts(
                 0.042,
                 dark,
             )
-            part(
-                "body", side * 0.228, 0.235 + tuck, -0.29, 0.19, 0.23, 0.30, back, -0.3
-            )
+            # 2-bone articulated hind-leg spring IK (hip -> hock -> paw)
+            hind_hip = world(side * 0.15, 0.42 - crouch, -0.22)
+            hind_ankle = paw_position(side * 0.17, -0.27 - 0.18 * pose.rise, 0.11, pose.rise + size * tuck)
+            hock = solve_leg_joint(hind_hip, hind_ankle, pose.yaw, size * 0.24, size * 0.24, -1)
+            leg_segment(hock, hind_hip, 0.082, body)
+            leg_segment(hind_ankle, hock, 0.054, body)
             front_reach = 0.40 + 0.26 * pose.rise * (2 * pose.phase - 1)
+            front_hip = world(side * 0.14, 0.46 - crouch, 0.30)
+            front_ankle = paw_position(side * 0.15, front_reach, 0.11, pose.rise + size * tuck)
+            elbow = solve_leg_joint(front_hip, front_ankle, pose.yaw, size * 0.22, size * 0.22, 1)
+            leg_segment(elbow, front_hip, 0.052, body)
+            leg_segment(front_ankle, elbow, 0.042, cream)
             for paw_x, paw_z, paw_scale, color in (
-                (side * 0.20, -0.27 - 0.18 * pose.rise, (0.13, 0.11, 0.25), body),
-                (side * 0.17, front_reach, (0.09, 0.11, 0.17), cream),
+                (side * 0.17, -0.27 - 0.18 * pose.rise, (0.11, 0.11, 0.22), body),
+                (side * 0.15, front_reach, (0.08, 0.11, 0.15), cream),
             ):
                 ankle = paw_position(
                     paw_x, paw_z, paw_scale[1], pose.rise + size * tuck
@@ -298,11 +306,15 @@ def animal_parts(
         part("body", 0, head_y - 0.085, head_z + 0.282, 0.073, 0.048, 0.052, dark)
         return
 
-    tail_pitch = (1.44 + 0.14 * sin(pose.distance * 3.5 + time * 1.1)) if wolf else (1.16 + 0.22 * sin(pose.distance * 4 + time * 1.3))
-    part("body", 0, 0.72, -0.13, 0.27 * horizontal_swell, 0.30, 0.65, body)
-    part("body", 0, 0.76, 0.30, 0.194, 0.31, 0.38, back if wolf else cream, 0.18)
-    part("body", 0, 0.65, -0.91, 0.18, 0.44, 0.16, back, tail_pitch)
-    part("body", 0, 0.52, -1.23, 0.14, 0.21, 0.13, back if wolf else cream, tail_pitch)
+    tail_pitch = (0.35 + 0.10 * sin(pose.distance * 3.5 + time * 1.1)) if wolf else (0.18 + 0.14 * sin(pose.distance * 4 + time * 1.3))
+    torso_w = (0.31 if wolf else 0.245) * horizontal_swell
+    torso_h = 0.33 if wolf else 0.28
+    torso_l = 0.66 if wolf else 0.60
+    part("mammal_torso", 0, 0.72, -0.02, torso_w, torso_h, torso_l, body)
+    part("mammal_torso", 0, 0.76, 0.34, 0.23 if wolf else 0.18, 0.29 if wolf else 0.24, 0.28, back if wolf else cream, 0.18)
+    part("brush_tail", 0, 0.68, -0.58, 0.20 if wolf else 0.19, 0.20 if wolf else 0.19, 0.62 if wolf else 0.68, back, tail_pitch)
+    if not wolf:
+        part("body", 0, 0.68 - 0.56 * sin(tail_pitch), -1.16, 0.125, 0.125, 0.17, cream, tail_pitch)
     howl = (
         wolf
         and not moving
@@ -320,51 +332,51 @@ def animal_parts(
         )
     )
     head_pitch = 0.52 if howl else 0.16
-    snout_pitch = -0.82 if howl else -1.42
-    part("body", 0, head_y, head_z, 0.22, 0.22, 0.30, body, head_pitch)
+    snout_pitch = -0.62 if howl else 0.10
+    part("body", 0, head_y, head_z, 0.23 if wolf else 0.20, 0.22 if wolf else 0.20, 0.28, body, head_pitch)
     part(
-        "cone",
+        "snout",
         0,
-        head_y + (0.02 if howl else -0.095),
-        head_z + (0.21 if howl else 0.25),
-        0.16,
-        0.24,
-        0.15,
+        head_y + (0.04 if howl else -0.06),
+        head_z + (0.20 if howl else 0.24),
+        0.16 if wolf else 0.135,
+        0.14 if wolf else 0.125,
+        0.22 if wolf else 0.24,
         back if wolf else cream,
         snout_pitch,
     )
     part(
         "body",
         0,
-        head_y + (0.16 if howl else -0.13),
-        head_z + (0.38 if howl else 0.476),
-        0.076,
+        head_y + (0.18 if howl else -0.10),
+        head_z + (0.37 if howl else 0.45),
+        0.072,
+        0.056,
         0.058,
-        0.06,
         dark,
     )
     for side in (-1, 1):
         part(
-            "cone",
-            side * 0.145,
-            head_y + 0.26,
+            "ear",
+            side * (0.145 if wolf else 0.135),
+            head_y + 0.14,
             head_z - 0.04,
-            0.12,
-            0.21,
-            0.095,
+            0.13 if wolf else 0.14,
+            0.25 if wolf else 0.28,
+            0.10,
             back,
-            -0.17,
+            -0.14,
         )
         part(
-            "cone",
-            side * 0.145,
-            head_y + 0.239,
+            "ear",
+            side * (0.145 if wolf else 0.135),
+            head_y + 0.145,
             head_z + 0.015,
-            0.066,
-            0.14,
-            0.04,
+            0.072,
+            0.17,
+            0.045,
             (0.72, 0.42, 0.31),
-            -0.17,
+            -0.14,
         )
         part(
             "body",
@@ -390,7 +402,7 @@ def animal_parts(
                 hip, paw, pose.yaw, size * 0.34, size * 0.34, -1 if front else 1
             )
             leg_segment(joint, hip, 0.092 if front else 0.12, back)
-            leg_segment(paw, joint, 0.063, body)
+            leg_segment(paw, joint, 0.063, body if wolf else dark)
             parts["body"].append(
                 Instance(
                     paw,
@@ -541,19 +553,33 @@ def _draw_salmon(
         lx, lz, hx, hz = sim.salmon.segments[salmon.segment_index]
         sx, sz = sim.salmon.position_of(salmon)
         yaw = atan2(hx - lx, hz - lz)
+        sy_yaw, cy_yaw = sin(yaw), cos(yaw)
         leap = salmon.leap_height(time)
         sy = terrain.surface_height(sx, sz) + 0.14 + leap
         pitch = -0.55 * cos(time * 3.4 + salmon.leap_phase) if leap > 0.02 else 0.0
-        parts["body"].append(
-            Instance((sx, sy, sz), (0.11, 0.14, 0.36), (0.76, 0.25, 0.22), yaw, pitch)
+        wag = 0.22 * sin(time * 12.0 + salmon.id * 1.9)
+        parts.setdefault("fish_body", []).append(
+            Instance((sx, sy, sz), (0.11, 0.14, 0.38), (0.76, 0.25, 0.22), yaw, pitch)
         )
-        parts["cone"].append(
+        parts.setdefault("body", []).append(
+            Instance((sx, sy + 0.04, sz), (0.06, 0.06, 0.14), (0.85, 0.88, 0.90), yaw, pitch)
+        )
+        parts.setdefault("fish_tail", []).append(
             Instance(
-                (sx - sin(yaw) * 0.34, sy - 0.02, sz - cos(yaw) * 0.34),
-                (0.08, 0.18, 0.12),
+                (sx - sy_yaw * 0.36, sy - 0.02, sz - cy_yaw * 0.36),
+                (0.08, 0.18, 0.22),
                 (0.72, 0.78, 0.82),
+                yaw + wag,
+                pitch,
+            )
+        )
+        parts.setdefault("fin_blade", []).append(
+            Instance(
+                (sx, sy + 0.11, sz),
+                (0.05, 0.13, 0.16),
+                (0.55, 0.24, 0.24),
                 yaw,
-                1.57,
+                pitch - 0.15,
             )
         )
         if 0.02 < leap < 0.25 and terrain.surface_height(sx, sz) < 0.85:
