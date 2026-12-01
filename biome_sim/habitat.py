@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import ceil, floor, hypot
 
 from biome_sim.noise.perlin2d import Perlin2D
@@ -35,6 +35,11 @@ class Habitat:
     land: dict[Cell, Ground]
     freshwater: frozenset[Cell]
     springs: tuple[Cell, ...] = ()
+    island_ids: dict[Cell, int] = field(default_factory=dict)
+    strait_links: dict[Cell, tuple[Cell, ...]] = field(default_factory=dict)
+
+    def island_of(self, cell: Cell) -> int:
+        return self.island_ids.get(cell, 0)
 
     def position(self, cell: Cell) -> tuple[float, float]:
         return self.origin + cell[0] * self.step, self.origin + cell[1] * self.step
@@ -112,10 +117,9 @@ class Habitat:
                 links[cell].append(other)
                 links[other].append(cell)
 
-        # Establish the food chain on one connected island so founders can meet.
+        # Keep the main connected island plus viable satellite islands for dispersal.
         remaining = set(ground)
-        island: list[Cell] = []
-        best = (0, 0)
+        components: list[tuple[tuple[int, int], list[Cell]]] = []
         for start in ground:
             if start not in remaining:
                 continue
@@ -129,18 +133,59 @@ class Habitat:
                         component.append(neighbor)
                         queue.append(neighbor)
             score = (sum(ground[cell].fertile for cell in component), len(component))
-            if score > best:
-                island, best = component, score
+            components.append((score, component))
+        components.sort(key=lambda item: item[0], reverse=True)
 
-        land = {
-            cell: Ground(
-                ground[cell].elevation,
-                ground[cell].slope,
-                ground[cell].moisture,
-                tuple(links[cell]),
-            )
-            for cell in island
-        }
+        kept_islands: list[list[Cell]] = []
+        for idx, ((fertile_count, size), comp) in enumerate(components):
+            if idx == 0 or (size >= 24 and fertile_count >= 4):
+                kept_islands.append(comp)
+            if len(kept_islands) >= 4:
+                break
+
+        island_ids: dict[Cell, int] = {}
+        land: dict[Cell, Ground] = {}
+        for island_idx, comp in enumerate(kept_islands):
+            for cell in comp:
+                island_ids[cell] = island_idx
+                land[cell] = Ground(
+                    ground[cell].elevation,
+                    ground[cell].slope,
+                    ground[cell].moisture,
+                    tuple(links[cell]),
+                )
+
+        # Identify narrow shallow tidal shoals / ice-bridge strait links between islands
+        strait_map: dict[Cell, list[Cell]] = {}
+        if len(kept_islands) >= 2:
+            shore_by_island = [
+                [c for c in comp if len(links[c]) < 4] for comp in kept_islands
+            ]
+            for i in range(len(kept_islands)):
+                for j in range(i + 1, len(kept_islands)):
+                    pairs: list[tuple[float, Cell, Cell]] = []
+                    for ca in shore_by_island[i]:
+                        ax, az = position(ca)
+                        for cb in shore_by_island[j]:
+                            grid_dist = hypot(ca[0] - cb[0], ca[1] - cb[1])
+                            if grid_dist > 4.6:
+                                continue
+                            bx, bz = position(cb)
+                            mid_depth = terrain.sample_height((ax + bx) * 0.5, (az + bz) * 0.5) - terrain.sea_level_y
+                            if mid_depth >= -2.6:
+                                pairs.append((grid_dist, ca, cb))
+                    pairs.sort(key=lambda item: item[0])
+                    used_pairs = 0
+                    for _dist, ca, cb in pairs:
+                        if ca in strait_map and cb in strait_map:
+                            continue
+                        strait_map.setdefault(ca, []).append(cb)
+                        strait_map.setdefault(cb, []).append(ca)
+                        used_pairs += 1
+                        if used_pairs >= 4:
+                            break
+
+        strait_links = {cell: tuple(dests) for cell, dests in strait_map.items()}
         freshwater = river_banks.intersection(land)
         springs: list[Cell] = []
         if not freshwater:
@@ -153,4 +198,12 @@ class Habitat:
                     if len(springs) == 3:
                         break
             freshwater.update(springs)
-        return cls(step, origin, land, frozenset(freshwater), tuple(springs))
+        return cls(
+            step,
+            origin,
+            land,
+            frozenset(freshwater),
+            tuple(springs),
+            island_ids,
+            strait_links,
+        )

@@ -87,10 +87,13 @@ def motion(
         nx, nz = sim.habitat.position(animal.next_cell)
         dx, dz = nx - x, nz - z
         next_yaw = atan2(dx, dz)
-        phase = min(
-            1.0, animal.progress + elapsed * animal.travel_speed / sim.habitat.step
+        span = sim.habitat.step * max(
+            1.0, hypot(animal.next_cell[0] - animal.cell[0], animal.next_cell[1] - animal.cell[1])
         )
-        distance += (phase - animal.progress) * sim.habitat.step
+        phase = min(
+            1.0, animal.progress + elapsed * animal.travel_speed / span
+        )
+        distance += (phase - animal.progress) * span
         offset = (next_yaw - last_yaw + pi) % (2 * pi) - pi
         yaw = last_yaw + offset * _ease(min(1.0, phase * 3.5))
         grade = atan2(
