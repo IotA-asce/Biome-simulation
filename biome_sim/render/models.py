@@ -614,6 +614,7 @@ def life_geometry(
     _draw_salmon(parts, sim, terrain, sim.time + elapsed)
     _draw_snow_tracks(parts, sim, terrain, sim.time + elapsed)
     _draw_atmospherics(parts, sim, terrain, sim.time + elapsed, focus_xz=focus_xz)
+    _draw_river_mist(parts, terrain, sim.time + elapsed, focus_xz=focus_xz)
     if selected is not None:
         _draw_family_rings(parts, sim, terrain, elapsed, selected)
     return parts
@@ -876,6 +877,7 @@ def _draw_atmospherics(
     focus_xz: tuple[float, float] | None = None,
 ) -> None:
     season_phase = tau * time / SEASON_LENGTH
+    spring = max(0.0, cos(season_phase))
     autumn = max(0.0, -cos(season_phase - 0.15)) ** 2.3
     frost = max(0.0, -sin(season_phase) - 0.58) / 0.42
     light = daylight(time)
@@ -928,6 +930,65 @@ def _draw_atmospherics(
             my = ground + 0.55 + 1.45 * abs(sin(time * 0.65 + i * 1.3))
             parts["body"].append(
                 Instance((mx, my, mz), (s, s, s), (0.85 * pulse, 0.96 * pulse, 0.36 * pulse))
+            )
+    elif spring > 0.78 and light >= 0.45 and sim.weather.rain < 0.45:
+        petals = ((0.96, 0.76, 0.84), (0.98, 0.89, 0.91), (0.95, 0.84, 0.70))
+        for i in range(44):
+            a = (i * 2.39996 + time * 0.26) % tau
+            r = 2.2 + (i * 1.31) % 24.0
+            mx = cx + cos(a) * r + 1.5 * sin(time * 1.2 + i)
+            mz = cz + sin(a) * r + 1.1 * cos(time * 0.9 + i)
+            ground = terrain.surface_height(mx, mz)
+            if ground <= 0.2:
+                continue
+            drop = 5.4 - (time * 0.78 + i * 0.61) % 5.4
+            parts["rock"].append(
+                Instance(
+                    (mx, ground + 0.30 + drop, mz),
+                    (0.105, 0.024, 0.075),
+                    petals[i % len(petals)],
+                    yaw=(time * 1.8 + i) % tau,
+                    pitch=0.42 * sin(time * 2.1 + i),
+                )
+            )
+
+
+def _draw_river_mist(
+    parts: Parts,
+    terrain: Terrain,
+    time: float,
+    *,
+    focus_xz: tuple[float, float] | None = None,
+) -> None:
+    edges = getattr(terrain, "river_edges", ())
+    if not edges:
+        return
+    cx, cz = focus_xz if focus_xz is not None else (0.0, 0.0)
+    cascades: list[tuple[int, float, float, float]] = []
+    for src_i, dst_i, _ in edges:
+        x0, y0, z0 = terrain.vertex_i(src_i)
+        x1, y1, z1 = terrain.vertex_i(dst_i)
+        if y0 <= 1.2 or y0 - y1 < 0.34:
+            continue
+        mx = 0.5 * (x0 + x1)
+        my = 0.5 * (y0 + y1)
+        mz = 0.5 * (z0 + z1)
+        if focus_xz is not None and hypot(mx - cx, mz - cz) > 70.0:
+            continue
+        cascades.append((src_i, mx, my, mz))
+    if not cascades:
+        return
+    stride = max(1, (len(cascades) + 11) // 12)
+    for src_i, mx, my, mz in cascades[::stride][:12]:
+        for k in range(4):
+            lift = (time * 0.75 + k * 0.25 + (src_i % 7) * 0.14) % 1.0
+            drift_a = (src_i * 1.7 + k * 1.57) % tau
+            px = mx + cos(drift_a) * (0.28 + 0.50 * lift)
+            pz = mz + sin(drift_a) * (0.28 + 0.50 * lift)
+            py = my + 0.14 + 0.95 * lift
+            size = 0.14 + 0.14 * sin(lift * pi)
+            parts["body"].append(
+                Instance((px, py, pz), (size, size * 0.78, size), (0.84, 0.92, 0.96))
             )
 
 

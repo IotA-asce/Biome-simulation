@@ -232,6 +232,9 @@ void main() {
         float gloss = mix(38.0, 15.0, rain_strength);
         float shimmer = pow(max(0.0, dot(reflect(-sun_direction,n),view)), gloss) * (1.0 - .72*rain_strength);
         float foam = (1.0 - smoothstep(.01,.60,abs(height + .23 + .27*sin(c)))) * (.37 + .63*noise(pos*.95));
+        float lap = sin(height * 5.2 - time * 1.95 + noise(pos * 0.45) * 2.2);
+        float crest = smoothstep(0.45, 0.92, lap) * (1.0 - smoothstep(0.02, 1.15, max(0.0, -height)));
+        foam = clamp(foam + crest * 0.42, 0.0, 1.0);
         ocean = mix(ocean * (.40 + sun_power*.60), haze, .26*fresnel);
         ocean += vec3(.90,.66,.39) * shimmer * .52 * sun_power;
         ocean = mix(ocean, vec3(.74,.86,.71), foam * .58 * sun_power);
@@ -354,7 +357,10 @@ void main() {
     vec2 screen = uv * 2.0 - 1.0;
     vec3 ray = normalize(forward + right * (screen.x / projection.x) + up * (screen.y / projection.y));
     if (submerged) {
-        frag = vec4(mix(vec3(.029,.115,.147),vec3(.10,.33,.37),smoothstep(-.65,.54,ray.y)),1.0);
+        vec3 base_sea = mix(vec3(.029,.115,.147),vec3(.10,.33,.37),smoothstep(-.65,.54,ray.y));
+        float shaft = layered_noise(vec2(atan(ray.z, ray.x) * 6.0 + cloud_time * .14, ray.y * 2.5));
+        float sun_rays = pow(clamp(shaft, 0.0, 1.0), 2.2) * smoothstep(-0.15, 0.75, ray.y) * power * (1.0 - 0.65 * rain_strength);
+        frag = vec4(base_sea + vec3(.14, .28, .26) * sun_rays * .45, 1.0);
         return;
     }
     vec3 atmosphere = mix(haze,ceiling,smoothstep(-.10,.67,ray.y));
@@ -364,6 +370,16 @@ void main() {
     atmosphere += vec3(.92,.48,.22) * pow(1.0 - clamp(ray.y, 0.0, 1.0), 4.0) * dusk * (.45 + .55 * pow(sun, 2.0)) * (1.0 - .65 * rain_strength) * .42;
     atmosphere += vec3(1.0,.87,.54) * smoothstep(.999,.99967,sun) * power * (1.0-.90*rain_strength);
     if (ray.y > .01) {
+        float bow_window = smoothstep(.06, .24, rain_strength) * (1.0 - smoothstep(.68, .94, rain_strength)) * smoothstep(.08, .30, power);
+        if (bow_window > .005) {
+            float anti_angle = acos(clamp(dot(ray, -sun_direction), -1.0, 1.0));
+            float bt = clamp((anti_angle - 0.707) / 0.052, 0.0, 1.0);
+            float primary = sin(bt * 3.1415926) * step(0.707, anti_angle) * step(anti_angle, 0.759);
+            float bt2 = clamp((anti_angle - 0.866) / 0.048, 0.0, 1.0);
+            float secondary = sin(bt2 * 3.1415926) * step(0.866, anti_angle) * step(anti_angle, 0.914) * 0.28;
+            vec3 spec = clamp(0.55 + 0.45 * cos(6.28318 * (vec3(0.0, 0.33, 0.67) + (1.0 - bt) * 0.78)), 0.0, 1.0);
+            atmosphere += spec * (primary + secondary) * bow_window * smoothstep(.01, .16, ray.y) * 0.34;
+        }
         float night = 1.0 - smoothstep(.08,.25,daylight_level);
         if (night > .01) {
             vec2 angles = vec2(atan(ray.z,ray.x), asin(clamp(ray.y,0.0,1.0))) * vec2(67.0,79.0);
@@ -374,7 +390,32 @@ void main() {
             vec3 moon_dir = normalize(vec3(-sun_direction.x,.43,-sun_direction.z));
             float facing_moon = max(0.0,dot(ray,moon_dir));
             vec3 moon_glow = vec3(.57,.69,.88) * (.06*pow(facing_moon,53.0) + .50*smoothstep(.99924,.99955,facing_moon));
-            atmosphere += (vec3(.77,.84,1.0)*star*twinkle + moon_glow)*night*smoothstep(.01,.20,ray.y);
+            float gal = abs(dot(ray, normalize(vec3(0.52, 0.38, -0.76))));
+            float mw = exp(-gal * gal * 18.0) * (0.45 + 0.55 * layered_noise(ray.xz / (ray.y + 0.35) * 3.2)) * smoothstep(0.05, 0.38, ray.y);
+            float m_slot = floor(cloud_time / 16.0);
+            float m_t = mod(cloud_time, 16.0);
+            float streak = 0.0;
+            if (m_t < 1.05 && ray.y > 0.18) {
+                float a0 = hash(vec2(m_slot, 3.1)) * 6.28318;
+                float e0 = 0.36 + 0.36 * hash(vec2(m_slot, 9.7));
+                vec3 m_dir0 = vec3(cos(e0) * cos(a0), sin(e0), cos(e0) * sin(a0));
+                vec3 east = vec3(-sin(a0), 0.0, cos(a0));
+                float sign_a = step(0.5, hash(vec2(m_slot, 1.7))) * 2.0 - 1.0;
+                vec3 raw_vel = east * sign_a * 0.75 + vec3(0.0, -0.50, 0.0);
+                vec3 m_vel = normalize(raw_vel - m_dir0 * dot(raw_vel, m_dir0)) * 0.42;
+                vec3 head = normalize(m_dir0 + m_vel * m_t);
+                vec3 tail_dir = normalize(m_vel - head * dot(m_vel, head));
+                float along = dot(head - ray, tail_dir);
+                if (along >= 0.0 && along <= 0.22) {
+                    vec3 closest = normalize(head - tail_dir * along);
+                    float perp = length(ray - closest);
+                    streak = exp(-perp * perp * 11000.0) * (1.0 - along / 0.22) * sin(clamp(m_t / 1.05, 0.0, 1.0) * 3.1415926);
+                }
+            }
+            vec3 sky_acc = (vec3(.77,.84,1.0)*star*twinkle + moon_glow) * smoothstep(.01,.20,ray.y);
+            sky_acc += vec3(0.55, 0.68, 0.90) * mw * (1.0 - 0.85 * rain_strength) * 0.22;
+            sky_acc += vec3(0.96, 0.98, 1.0) * streak * (1.0 - 0.85 * rain_strength) * 1.25;
+            atmosphere += sky_acc * night;
             if (frost > .15) {
                 vec2 ap = ray.xz / (ray.y + .18);
                 float w1 = sin(ap.x * 1.45 + cloud_time * .22 + layered_noise(ap * .80 + vec2(cloud_time * .06, 0.0)) * 3.2);
