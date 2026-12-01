@@ -9,6 +9,7 @@ from math import atan2, cos, hypot, pi, sin, tau
 from biome_sim.aquatic import AquaticLife, Fish, Point, School
 from biome_sim.core.prng import Mulberry32
 from biome_sim.terrain.terrain import Terrain
+from biome_sim.weather import SEASON_LENGTH
 
 FLOCK_SEP_RADIUS = 3.0
 FLOCK_ALIGN_RADIUS = 11.5
@@ -24,6 +25,7 @@ def _angle_diff(target: float, current: float) -> float:
 class Flight(StrEnum):
     ROOST = "roosting"
     PATROL = "patrolling"
+    MIGRATE = "migrating"
     HUNT = "searching for fish"
     DIVE = "diving"
     RETURN = "returning to nest"
@@ -74,6 +76,7 @@ class CoastalBirds:
         self.deaths = 0
         self.recruits = 0
         self.dispersals = 0
+        self.migrations = 0
         self.splashes: list[tuple[float, float, float]] = []
         self._next_id = 1
         stride = max(1, terrain.params.grid // 53)
@@ -298,12 +301,12 @@ class CoastalBirds:
                         sep_x -= dx * rep * gain
                         sep_y -= dy * rep * (5.0 if dist < 1.8 else 2.0)
                         sep_z -= dz * rep * gain
-                    if dist < FLOCK_ALIGN_RADIUS and oflight in (Flight.PATROL, Flight.HUNT):
+                    if dist < FLOCK_ALIGN_RADIUS and oflight in (Flight.PATROL, Flight.HUNT, Flight.MIGRATE):
                         ali_x += ovx
                         ali_y += ovy
                         ali_z += ovz
                         n_align += 1
-                    if dist < FLOCK_COH_RADIUS and oflight in (Flight.PATROL, Flight.HUNT):
+                    if dist < FLOCK_COH_RADIUS and oflight in (Flight.PATROL, Flight.HUNT, Flight.MIGRATE):
                         coh_x += ox
                         coh_y += oy
                         coh_z += oz
@@ -327,6 +330,15 @@ class CoastalBirds:
             steer_y += (coh_y * inv - by) * 0.14
             steer_z += (coh_z * inv - bz) * 0.18
         return steer_x, steer_y, steer_z, best_dive
+
+    @staticmethod
+    def migration_phase(time: float) -> str:
+        s = sin(tau * time / SEASON_LENGTH)
+        if s <= -0.25:
+            return "southward"
+        if s >= 0.30:
+            return "northward"
+        return "resident"
 
     def _act(
         self,
@@ -402,12 +414,53 @@ class CoastalBirds:
 
         x, y, z = colony.nest
         bx, by, bz = bird.position
+        prev_flight = bird.flight
         bird.flight = Flight.PATROL
         if recruit_dive is not None:
             self.recruits += 1
             goal = (recruit_dive[0], max(y + 4.2, 5.0), recruit_dive[2])
             self._move(bird, goal, dt, time, steer_bias=(sep_x, sep_y, sep_z))
             return
+
+        if bird.age >= 24 and len(self.colonies) >= 2:
+            phase = self.migration_phase(time)
+            south_colony = max(self.colonies, key=lambda c: c.nest[2])
+            if (
+                phase == "southward"
+                and colony is not south_colony
+                and colony.nest[2] < south_colony.nest[2] - 12.0
+            ):
+                if prev_flight != Flight.MIGRATE:
+                    self.migrations += 1
+                bird.flight = Flight.MIGRATE
+                loop_a = time * 0.24 + (bird.id % 5) * 0.55
+                anchor_x = south_colony.nest[0] + 15.0 * cos(loop_a)
+                anchor_z = south_colony.nest[2] + 15.0 * sin(loop_a)
+                cruise_y = max(y + 7.2, 10.5) + 1.1 * sin(time * 0.45 + bird.id)
+                self._move(
+                    bird,
+                    (anchor_x, cruise_y, anchor_z),
+                    dt,
+                    time,
+                    steer_bias=(sep_x * 1.4, sep_y, sep_z * 1.4),
+                )
+                return
+            if phase == "northward" and hypot(bx - x, bz - z) > 36.0:
+                if prev_flight != Flight.MIGRATE:
+                    self.migrations += 1
+                bird.flight = Flight.MIGRATE
+                loop_a = time * 0.24 + (bird.id % 5) * 0.55
+                goal_x = x + 6.0 * cos(loop_a)
+                goal_z = z + 6.0 * sin(loop_a)
+                cruise_y = max(y + 6.5, 9.5) + 0.9 * sin(time * 0.45 + bird.id)
+                self._move(
+                    bird,
+                    (goal_x, cruise_y, goal_z),
+                    dt,
+                    time,
+                    steer_bias=(sep_x * 1.4, sep_y, sep_z * 1.4),
+                )
+                return
 
         # Open-coast boid patrol: smooth heading momentum + soft coastal/reef attraction + thermals
         school_anchor = min(
@@ -536,7 +589,7 @@ class CoastalBirds:
         dg = max(-max_dg, min(max_dg, (1.0 if wants_glide else 0.0) - bird.glide_blend))
         bird.glide_blend = max(0.0, min(1.0, bird.glide_blend + dg))
         bird.gliding = bird.glide_blend >= 0.5
-        freq = 7.8 if bird.flight != Flight.PATROL else 5.2
+        freq = 5.2 if bird.flight in (Flight.PATROL, Flight.MIGRATE) else 7.8
         bird.wing_phase = (
             bird.wing_phase + dt * freq * (1.0 - 0.78 * bird.glide_blend)
         ) % (tau * 1024)
