@@ -66,3 +66,32 @@ def test_replay_report_tracks_generations_and_variants() -> None:
     assert gen["rabbit"]["max_generation"] >= 2
     assert len(gen["rabbit"]["variants"]) >= 2
     assert world.history[-1].max_generation >= 2
+
+
+def test_genetics_history_view_renders_island_divergence_and_legend(monkeypatch) -> None:
+    import pygame
+    from biome_sim.render.history import HistoryView, draw_history
+
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    pygame.display.init()
+    pygame.font.init()
+    try:
+        cells = {
+            (0, 0): Ground(3.0, 0.1, 0.56, ()),
+            (4, 0): Ground(3.0, 0.1, 0.56, ()),
+        }
+        habitat = Habitat(2.2, 0.0, cells, frozenset(), island_ids={(0, 0): 0, (4, 0): 1})
+        sim = LifeSimulation(habitat, 14, populate=False)
+        r0 = sim._add_animal(Species.RABBIT, Sex.FEMALE, (0, 0), adult=True)
+        r0.traits = Traits(0.5, 0.5, 1.15, 1.0, 1.0, coat=0.85, size=1.0, vision=1.0)
+        r1 = sim._add_animal(Species.RABBIT, Sex.MALE, (4, 0), adult=True)
+        r1.traits = Traits(0.5, 0.5, 0.92, 1.0, 1.0, coat=0.22, size=1.0, vision=1.0)
+        r0.biography.offspring = 3
+        advance_to(sim, round(4.0 / STEP))
+        assert sim.history
+
+        screen = pygame.Surface((1200, 800), pygame.SRCALPHA)
+        font = pygame.font.SysFont(None, 19)
+        draw_history(screen, font, sim.history, view=HistoryView.EVOLUTION, bottom=55, sim=sim)
+    finally:
+        pygame.quit()
