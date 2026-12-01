@@ -20,6 +20,7 @@ CARROT_COLORS = {
 }
 RABBIT_COLOR = (242, 230, 211)
 FOX_COLOR = (250, 120, 64)
+WOLF_COLOR = (176, 186, 198)
 WATER_COLOR = (98, 224, 247)
 BIRD_COLOR = (182, 224, 221)
 POOL_COLOR = (82, 186, 206)
@@ -107,6 +108,10 @@ def _draw_overview(
         (
             f"Foxes      {population[Species.FOX, Sex.FEMALE]} F  /  {population[Species.FOX, Sex.MALE]} M  ·  {sim.stats.births[Species.FOX]} born",
             FOX_COLOR,
+        ),
+        (
+            f"Wolves    {population[Species.WOLF, Sex.FEMALE]} F  /  {population[Species.WOLF, Sex.MALE]} M  ·  {sim.stats.births[Species.WOLF]} born",
+            WOLF_COLOR,
         ),
         (
             f"Carrots eaten {sim.stats.carrots_eaten}  ·  Hunts {hunts}  ·  Scavenged {sim.carrion.scavenged}  ·  Drinks {sim.stats.drinks}  ·  Deaths {dead}",
@@ -203,7 +208,7 @@ def draw_life_hud(
         rows = [
             (
                 f"{animal.species.title()} #{animal.id} · Gen {animal.generation} · {animal.variant_name}",
-                RABBIT_COLOR if animal.species == Species.RABBIT else FOX_COLOR,
+                RABBIT_COLOR if animal.species == Species.RABBIT else WOLF_COLOR if animal.species == Species.WOLF else FOX_COLOR,
             ),
             (
                 f"{animal.sex.title()}  ·  {'Adult' if animal.adult else 'Juvenile'}  ·  {animal.action.capitalize()}{'  ·  Following' if following else ''}",
@@ -226,7 +231,7 @@ def draw_life_hud(
                 muted,
             ),
         ]
-        if animal.species == Species.FOX:
+        if animal.species in (Species.FOX, Species.WOLF):
             rows.append(
                 (
                     f"Thirst {animal.thirst:.0%}  ·  Weight {animal.weight:.2f}×{' (overweight)' if animal.overweight else ''}",

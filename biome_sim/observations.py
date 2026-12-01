@@ -28,3 +28,4 @@ class Observation:
     max_generation: int = 1
     ripe_berries: int = 0
     hawks: int = 0
+    wolves: int = 0

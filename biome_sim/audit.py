@@ -19,6 +19,7 @@ def populations(sim: LifeSimulation) -> dict[str, int]:
     return {
         "rabbits": sum(a.species == Species.RABBIT for a in sim.animals.values()),
         "foxes": sum(a.species == Species.FOX for a in sim.animals.values()),
+        "wolves": sum(a.species == Species.WOLF for a in sim.animals.values()),
         "bees": len(sim.pollination.workers),
         "birds": sum(len(colony.birds) for colony in sim.coastal.colonies)
         if sim.coastal

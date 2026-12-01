@@ -106,7 +106,7 @@ def motion(
             phase_xz = phase
         x += dx * phase_xz
         z += dz * phase_xz
-    gait = animal.fox_gait_at(elapsed) if animal.species == Species.FOX else 0.0
+    gait = animal.fox_gait_at(elapsed) if animal.species in (Species.FOX, Species.WOLF) else 0.0
     return Motion(x, z, yaw, phase, distance, rise, pitch, gait)
 
 
@@ -138,7 +138,9 @@ def animal_parts(
 ) -> None:
     adult_size = 0.60 + 0.40 * min(1.0, animal.age / RULES[animal.species].adult_age)
     rabbit = animal.species == Species.RABBIT
-    size = adult_size * animal.traits.size * (0.85 if rabbit else 1.22)
+    wolf = animal.species == Species.WOLF
+    base_scale = 0.85 if rabbit else 1.62 if wolf else 1.22
+    size = adult_size * animal.traits.size * base_scale
     horizontal_swell = 1.0 + (0.55 * max(0, animal.weight - 1.0) if not rabbit else 0.0)
     ground = terrain.surface_height(pose.x, pose.z)
     y0 = ground + pose.rise
@@ -279,16 +281,16 @@ def animal_parts(
         part("body", 0, head_y - 0.085, head_z + 0.282, 0.073, 0.048, 0.052, dark)
         return
 
-    tail_pitch = 1.16 + 0.22 * sin(pose.distance * 4 + time * 1.3)
+    tail_pitch = (1.44 + 0.14 * sin(pose.distance * 3.5 + time * 1.1)) if wolf else (1.16 + 0.22 * sin(pose.distance * 4 + time * 1.3))
     part("body", 0, 0.72, -0.13, 0.27 * horizontal_swell, 0.30, 0.65, body)
-    part("body", 0, 0.76, 0.30, 0.194, 0.31, 0.38, cream, 0.18)
+    part("body", 0, 0.76, 0.30, 0.194, 0.31, 0.38, back if wolf else cream, 0.18)
     part("body", 0, 0.65, -0.91, 0.18, 0.44, 0.16, back, tail_pitch)
-    part("body", 0, 0.52, -1.23, 0.14, 0.21, 0.13, cream, tail_pitch)
+    part("body", 0, 0.52, -1.23, 0.14, 0.21, 0.13, back if wolf else cream, tail_pitch)
     head_y, head_z = (
         (0.43, 0.68) if grazing else (1.0 - 0.28 * stalk, 0.52 + 0.12 * stalk)
     )
     part("body", 0, head_y, head_z, 0.22, 0.22, 0.30, body, 0.16)
-    part("cone", 0, head_y - 0.095, head_z + 0.25, 0.16, 0.24, 0.15, cream, -1.42)
+    part("cone", 0, head_y - 0.095, head_z + 0.25, 0.16, 0.24, 0.15, back if wolf else cream, -1.42)
     part("body", 0, head_y - 0.13, head_z + 0.476, 0.076, 0.058, 0.06, dark)
     for side in (-1, 1):
         part(
