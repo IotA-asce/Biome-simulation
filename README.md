@@ -46,7 +46,7 @@ Omit `--seed` to generate a fresh world at launch. Any seed deterministically re
 
 ### Observer Controls
 
-Use the bottom native toolbar (`Play/Pause`, `1×`, `4×`, `12×`, `Follow`, `Map`, `History`, `Hives`, `Dive`, `Birds`, `Pools`, `Stats`, `?`) or keyboard shortcuts:
+Use the bottom native toolbar (`Play/Pause`, `1×`, `4×`, `12×`, `Follow`, `Story`, `Map`, `History`, `Hives`, `Dive`, `Birds`, `Pools`, `Stats`, `?`) or keyboard shortcuts:
 
 | Control | Action |
 | --- | --- |
@@ -56,6 +56,9 @@ Use the bottom native toolbar (`Play/Pause`, `1×`, `4×`, `12×`, `Follow`, `Ma
 | `Home` | Return to the habitat overview |
 | Click an animal or `Tab` | Inspect needs, traits, age, and current behavior |
 | `F` | Follow the selected animal (or return to overview if none selected) |
+| `T` | Toggle Story Director auto-protagonist camera with passing hold and heir handoff |
+| `Y` | Cycle story cast to the next highest-scoring protagonist |
+| `O` | Toggle the live bottom-left Island Chronicle event feed |
 | `Space` / `.` | Pause or resume / advance one fixed tick while paused |
 | `1` / `2` / `3` | Set simulation speed to 1×, 4×, or 12× |
 | `B` | Focus the camera on the next beehive |
@@ -102,14 +105,25 @@ Starting populations settle across connected archipelagos linked by seasonal sha
 
 ---
 
+## Chapter 4: Emergent Storytelling, Social Bonds & World Fidelity
+
+- **Story Engine & Named Geography (`biome_sim/story.py`)**: Deterministic 32-entry character name pools per land species, deduplicated compound clan names, procedurally named peaks, rivers, meadows, coasts, and outer islands (`LandmarkMap`), and typed `StoryEvent` logs feeding `--story` sagas and `--family` generational trees.
+- **Social Bonds, Elder Silvering & Pack Territory Dynamics (`biome_sim/life.py`, `biome_sim/render/models.py`)**: Foxes and wolves form persistent mate bonds (`bond_partner_id`) and reunite while calm roaming; juveniles follow living mothers; elder coats gradually silver (`age >= 0.68 * lifespan`); wolf packmates coordinate hunts (`PACK_HUNT`) and share kills; rival packs contest territory (`TERRITORY_CLASH`); selected protagonists display warm-gold (`10`-dot) and soft-teal (`6`-dot) family rings.
+- **Story Director Camera & HUD (`biome_sim/director.py`, `biome_sim/render/story_ui.py`)**: Automatic cast scoring, anti-thrash dwell, drama-triggered cuts (`PACK_HUNT`, `TERRITORY_CLASH`, `STRAIT_CROSSING`, `WILDFIRE_FLIGHT`, `APEX_HUNT`, `BIRTH`), `3s` passing tribute followed by heir handoff to living offspring/mates/clanmates, Biography Card with live narrative intent and family roster, and live Chronicle feed (`T` / `Y` / `O`).
+- **Living Rivers, Migrations & World Props (`biome_sim/render/mesh.py`, `shaders.py`, `birds.py`, `models.py`, `overview.py`)**: Mitered continuous river ribbons flaring into braided lowland floodplain deltas with scrolling current shimmer and highland whitewater rapid foam; seasonal southward/northward coastal bird migrations (`Flight.MIGRATE`); static alpine boulders, mossy fallen logs, and riverbank reeds; minimap topographic landmark pins and family bond connectors; and looping river rapids audio plus daytime territorial wolf howls and migrating seabird calls (`soundscape.py`).
+
+---
+
 ## Replay, Bookmarks & Controlled Scenarios
 
-Jump straight to any simulated second (paused in the 3D viewer, as headless JSON via `--report`, or as a readable Island Chronicle via `--chronicle`):
+Jump straight to any simulated second (paused in the 3D viewer, as headless JSON via `--report`, as an Island Chronicle via `--chronicle`, as a protagonist narrative via `--story`, or as an indented clan lineage via `--family`):
 
 ```bash
 .venv/bin/python main.py --seed 2026 --at 240
 .venv/bin/python main.py --seed 2026 --at 1800 --report
 .venv/bin/python main.py --seed 2026 --at 1800 --chronicle
+.venv/bin/python main.py --seed 2026 --at 600 --story
+.venv/bin/python main.py --seed 2026 --at 600 --family
 ```
 
 Press `F5` inside the viewer to save a bookmark under `replays/` (capturing seed, tick, scenario, camera pose, and selected animal) and reopen or inspect it later:
@@ -168,6 +182,11 @@ Isolate specific ecological dependencies with `--scenario`:
 
 Final pre-Episode-2 60-minute regression (`28,800` ticks across Seeds 1–16, `natural`): `fish=16/16` (46.9), `birds=15/16` (16.9), `rabbits=14/16` (112.9), `foxes=9/16` (6.8), `wolves=11/16` (4.5), `hawks=16/16` (2.0), `frogs=16/16`, `bees=16/16`, `salmon_caught=174`.
 
+### Chapter 4 Multi-Seed Story & Ecology Audits (`natural`)
+
+- **16-Seed 30-Minute Audit (`t=1,800s`, Seeds 1–16)**: `rabbits=16/16` (mean `307.7`), `foxes=14/16` (mean `27.0`), `wolves=16/16` (mean `16.0`), `hawks=16/16` (mean `4.7`), `bees=16/16` (mean `66.8`), `frogs=10/16` (mean `7.4`), `fish=16/16` (mean `77.4`), `birds=16/16` (mean `47.4`), all 8 species alive on `9/16` seeds. Mean emergent story activity per run: `12.4` wolf pack hunts, `30.2` territory clashes, `217.7` mate bonds, `201.5` births, `201.4` elder milestones, `1,375.0` coastal bird migrations, mean `max_gen=19.4`, `8.4` active clans. Serial 30m seed `2026` runtime: `63.37s`.
+- **4-Seed 60-Minute Audit (`t=3,600s`, Seeds 1, 7, 42, 2026)**: Land mammals persist up to generation `36–38` across Seeds `1`, `42`, and `2026`; Seed `2026` sustains all 8 species simultaneously (`R=351, F=32, W=17, H=5, E=70, Fr=20, Fi=118, B=52`, Gen `36`, `5` clans).
+
 ---
 
 ## 3D Renderer & Procedural Soundscape
@@ -185,7 +204,9 @@ The simulation steps at a fixed `0.125 s` timestep decoupled from rendering so h
 ```text
 biome_sim/
 ├── app.py              # Main Pygame + ModernGL observer loop & camera presets
-├── life.py             # Fixed-step land food web, genetics, wolves, clans & dispersal
+├── director.py         # Story Director camera curator, drama cuts & heir handoff
+├── life.py             # Fixed-step land food web, social bonds, genetics, wolves & clans
+├── story.py            # Character/clan naming, topographic landmarks, chronicles & --family tree
 ├── berries.py          # Sunny wild berry bushes boosted by bee pollination
 ├── raptors.py          # Soaring & stooping island hawks
 ├── wildfire.py         # Bounded dry-spell wildfires & fertile ash succession
@@ -209,7 +230,7 @@ biome_sim/
 └── render/             # ModernGL shaders, instanced models, camera & HUD overlays
 ```
 
-Run the test suite (115 tests covering deterministic replay, 3D boids, heritable genetics, hawks, wolves, warren sentinels, ice straits, wildfires, salmon runs, founding clans, atmospherics, soundscape, CLI chronicles, and scenarios):
+Run the test suite (153 tests covering deterministic replay, Story Engine, social bonds, Story Director UI, braided rivers, seasonal migrations, static world props, 3D boids, heritable genetics, hawks, wolves, warren sentinels, ice straits, wildfires, salmon runs, founding clans, atmospherics, soundscape, CLI chronicles/stories/family trees, and scenarios):
 
 ```bash
 .venv/bin/python -m pip install -r requirements-dev.txt

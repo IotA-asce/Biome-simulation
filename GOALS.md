@@ -39,6 +39,13 @@ Carrots, rabbits, and foxes now share a multi-island seeded ecosystem with wild 
 - **Extended Trophic Web**: Pollination-boosted wild berries, ridge-soaring island hawks (`Scenario.NO_HAWKS`), and territorial pack wolves (`Scenario.NO_WOLVES`) with prey-switching conservation and Fisherian sex-ratio stabilization verified across 2-hour (`57,600`-tick) 16-seed audits.
 - **Archipelago Dispersal & Biography Foundations**: Narrow strait links (`Habitat.strait_links`) enable cross-island colonization, paired with lightweight `LifeBiography` milestones (`--chronicle`, `Z` camera target) paving the way for Chapter 4 character storytelling.
 
+## Chapter 4 Expansion (Emergent Storytelling, Social Bonds & World Fidelity)
+
+- **Story Engine & Family Chronicles (`story.py`)**: Deterministic character and clan naming, topographic landmarks (`LandmarkMap`), typed `StoryEvent` logs (`StoryLog`), `--story` narrative sagas, and indented `--family` clan lineage trees.
+- **Social Bonds, Elder Silvering & Territories (`life.py`, `render/models.py`)**: Mate pair bonding and calm reunions, juvenile mother-following, elder silvering (`age >= 0.68 * lifespan`), coordinated wolf `PACK_HUNT` sharing, rival wolf `TERRITORY_CLASH` encounters, and protagonist/family ground selection rings.
+- **Story Director & Narrative UI (`director.py`, `render/story_ui.py`, `render/life.py`, `app.py`)**: Automated Story Director (`T`) with drama-aware cuts, passing tributes, heir handoffs, cast cycling (`Y`), live Chronicle ticker (`O`), and rich character Biography Cards.
+- **Living Rivers, Migrations & Audio Polish (`render/mesh.py`, `shaders.py`, `birds.py`, `overview.py`, `soundscape.py`)**: Continuous mitered braided river deltas with flowing current shimmer and highland rapids foam, seasonal coastal bird migrations (`Flight.MIGRATE`), static alpine/forest/riverbank props, minimap landmark & family bond overlays, and procedural river rapids + daytime wolf/migration calls.
+
 ## Definition of “Done” (v1)
 
 - Given a seed, the same terrain/vegetation layout is reproduced
