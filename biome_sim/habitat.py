@@ -118,6 +118,32 @@ class Habitat:
                 links[cell].append(other)
                 links[other].append(cell)
 
+        diag_max_drop = step * 1.41421356 * 1.15
+        for (col, row), soil in ground.items():
+            cell = (col, row)
+            x, z = position(cell)
+            if (col + 1, row) not in ground:
+                continue
+            for dr in (-1, 1):
+                if (col, row + dr) not in ground:
+                    continue
+                other = (col + 1, row + dr)
+                neighbor = ground.get(other)
+                if (
+                    neighbor is None
+                    or abs(neighbor.elevation - soil.elevation) > diag_max_drop
+                ):
+                    continue
+                nx, nz = position(other)
+                if any(
+                    terrain.sample_height(x + (nx - x) * t, z + (nz - z) * t)
+                    <= terrain.sea_level_y + 0.25
+                    for t in (0.25, 0.5, 0.75)
+                ):
+                    continue
+                links[cell].append(other)
+                links[other].append(cell)
+
         # Keep the main connected island plus viable satellite islands for dispersal.
         remaining = set(ground)
         components: list[tuple[tuple[int, int], list[Cell]]] = []
@@ -160,7 +186,12 @@ class Habitat:
         strait_map: dict[Cell, list[Cell]] = {}
         if len(kept_islands) >= 2:
             shore_by_island = [
-                [c for c in comp if len(links[c]) < 4] for comp in kept_islands
+                [
+                    c
+                    for c in comp
+                    if sum(1 for n in links[c] if n[0] == c[0] or n[1] == c[1]) < 4
+                ]
+                for comp in kept_islands
             ]
             for i in range(len(kept_islands)):
                 for j in range(i + 1, len(kept_islands)):

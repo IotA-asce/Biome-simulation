@@ -515,6 +515,18 @@ class Terrain:
             return a + (b - a) * u + (c - a) * v
         return d + (c - d) * (1 - u) + (b - d) * (1 - v)
 
+    def surface_normal(
+        self, x: float, z: float, eps: float = 0.65
+    ) -> tuple[float, float, float]:
+        hx = (self.surface_height(x + eps, z) - self.surface_height(x - eps, z)) / (
+            2.0 * eps
+        )
+        hz = (self.surface_height(x, z + eps) - self.surface_height(x, z - eps)) / (
+            2.0 * eps
+        )
+        inv = 1.0 / sqrt(hx * hx + 1.0 + hz * hz)
+        return (-hx * inv, inv, -hz * inv)
+
     def sample_slope(self, x: float, z: float) -> float:
         p = self.params
         g = p.grid

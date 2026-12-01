@@ -44,7 +44,10 @@ class RainPools:
             if not (
                 2 < ground.elevation < 22
                 and ground.slope < 0.24
-                and len(ground.neighbors) == 4
+                and sum(
+                    1 for n in ground.neighbors if n[0] == col or n[1] == row
+                )
+                == 4
             ):
                 continue
             if any((col - c) ** 2 + (row - r) ** 2 < 9 for c, r in habitat.freshwater):

@@ -1,14 +1,15 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from math import pi, sin, tau
+from math import hypot, pi, sin, tau
 
 from biome_sim.aquatic import AquaticLife, _angle_diff
 from biome_sim.birds import CoastalBirds, Flight
-from biome_sim.habitat import Habitat
-from biome_sim.life import STEP
+from biome_sim.habitat import Ground, Habitat
+from biome_sim.life import STEP, LifeSimulation, Sex, Species
 from biome_sim.raptors import IslandHawks, RaptorFlight
 from biome_sim.rainwater import RainPools
+from biome_sim.render.models import animal_parts, motion
 from biome_sim.render.ocean import draw_fish_models
 from biome_sim.render.raptors import draw_berries_and_hawks
 from biome_sim.render.shorebirds import draw_coastal_birds
@@ -125,3 +126,94 @@ def test_hawk_interpolation_midpoint_and_glide_blend() -> None:
     berries = BerryField(habitat, 2026, frozenset(), populate=False)
     draw_berries_and_hawks(parts, berries, hawks, terrain, 20.0, STEP * 0.5)
     assert any(4.6 < inst.position[0] < 5.4 and 13.5 < inst.position[1] < 15.0 for inst in parts["body"])
+
+
+def test_habitat_8_connected_diagonals_stay_dry_and_preserve_rain_pools() -> None:
+    terrain = Terrain(TerrainParams(seed=2026, grid=61))
+    habitat = Habitat.from_terrain(terrain)
+    diag_pairs = 0
+    for cell, ground in habitat.land.items():
+        x, z = habitat.position(cell)
+        for other in ground.neighbors:
+            dx = abs(other[0] - cell[0])
+            dz = abs(other[1] - cell[1])
+            assert dx <= 1 and dz <= 1 and (dx or dz)
+            if dx == 1 and dz == 1:
+                diag_pairs += 1
+                assert (other[0], cell[1]) in habitat.land
+                assert (cell[0], other[1]) in habitat.land
+                nx, nz = habitat.position(other)
+                for frac in (0.25, 0.5, 0.75):
+                    assert terrain.sample_height(x + (nx - x) * frac, z + (nz - z) * frac) > terrain.sea_level_y + 0.25
+    assert diag_pairs > 100
+    pools = RainPools(habitat, terrain)
+    assert pools.basins
+
+
+def test_hermite_corner_rounding_is_c1_continuous_across_turns() -> None:
+    terrain = Terrain(TerrainParams(seed=2026, grid=33, size=64.0))
+    cells = {
+        (0, 0): Ground(4.0, 0.0, 0.5, ((1, 0),)),
+        (1, 0): Ground(4.0, 0.0, 0.5, ((0, 0), (1, 1))),
+        (1, 1): Ground(4.0, 0.0, 0.5, ((1, 0),)),
+    }
+    habitat = Habitat(2.2, 0.0, cells, frozenset(), island_ids={c: 0 for c in cells})
+    sim = LifeSimulation(habitat, 11, terrain=terrain, populate=False)
+    fox = sim._add_animal(Species.FOX, Sex.FEMALE, (0, 0), adult=True)
+
+    # First segment: (0,0) -> (1,0)
+    fox.previous_cell = None
+    fox.cell = (0, 0)
+    fox.next_cell = (1, 0)
+    fox.progress = 0.999
+    end_seg1 = motion(sim, fox, terrain, 0.0)
+
+    # Second segment turning 90 deg: previous=(0,0), cell=(1,0) -> (1,1)
+    fox.previous_cell = (0, 0)
+    fox.cell = (1, 0)
+    fox.next_cell = (1, 1)
+    fox.progress = 0.001
+    start_seg2 = motion(sim, fox, terrain, 0.0)
+    fox.progress = 0.50
+    mid_seg2 = motion(sim, fox, terrain, 0.0)
+
+    # Position and heading are continuous across the corner
+    assert hypot(start_seg2.x - end_seg1.x, start_seg2.z - end_seg1.z) < 0.02
+    assert abs(_angle_diff(start_seg2.yaw, end_seg1.yaw)) < 0.08
+    # Corner midpoint arcs smoothly across the 90-deg turn instead of snapping along x=2.2
+    assert mid_seg2.x > 2.25 and 0.1 < mid_seg2.z < 2.2
+    assert abs(mid_seg2.roll) > 0.01
+
+
+def test_terrain_normal_pitch_and_roll_alignment_on_slopes() -> None:
+    terrain = Terrain(TerrainParams(seed=2026, grid=61))
+    habitat = Habitat.from_terrain(terrain)
+    sim = LifeSimulation(habitat, 2026, terrain=terrain, populate=False)
+    steep_cell = max(
+        (c for c, g in habitat.land.items() if g.slope > 0.18 and g.neighbors),
+        key=lambda c: habitat.land[c].slope,
+    )
+    uphill_nbr = max(
+        habitat.land[steep_cell].neighbors,
+        key=lambda n: habitat.land[n].elevation - habitat.land[steep_cell].elevation,
+    )
+    fox = sim._add_animal(Species.FOX, Sex.MALE, steep_cell, adult=True)
+    fox.next_cell = uphill_nbr
+    fox.progress = 0.50
+    up_pose = motion(sim, fox, terrain, 0.0)
+    assert up_pose.pitch > 0.05
+
+    fox.cell = uphill_nbr
+    fox.next_cell = steep_cell
+    fox.progress = 0.50
+    down_pose = motion(sim, fox, terrain, 0.0)
+    assert down_pose.pitch < -0.05
+
+    # Normal length is unit and slope roll tilts sideways on cross-slope cells
+    x, z = habitat.position(steep_cell)
+    nx, ny, nz = terrain.surface_normal(x, z)
+    assert abs(hypot(hypot(nx, nz), ny) - 1.0) < 1e-6
+
+    parts: dict = defaultdict(list)
+    animal_parts(parts, fox, down_pose, terrain, 0.0)
+    assert abs(parts["mammal_torso"][0].pitch) > 0.04

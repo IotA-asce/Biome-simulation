@@ -33,6 +33,7 @@ class Motion:
     rise: float
     pitch: float
     gait: float = 0.0
+    roll: float = 0.0
 
 
 def _ease(t: float) -> float:
@@ -75,18 +76,22 @@ def solve_leg_joint(
 def motion(
     sim: LifeSimulation, animal: Animal, terrain: Terrain, elapsed: float
 ) -> Motion:
-    x, z = sim.habitat.position(animal.cell)
+    x0, z0 = sim.habitat.position(animal.cell)
+    x, z = x0, z0
     previous = animal.previous_cell
     last_yaw = (
         atan2(animal.cell[0] - previous[0], animal.cell[1] - previous[1])
         if previous
         else animal.id * 2.4
     )
-    phase, distance, rise, pitch = 0.0, animal.distance_traveled, 0.0, 0.0
+    phase, distance, rise = 0.0, animal.distance_traveled, 0.0
     yaw = last_yaw
+    turn_lean = 0.0
     if animal.next_cell is not None:
         nx, nz = sim.habitat.position(animal.next_cell)
-        dx, dz = nx - x, nz - z
+        dx, dz = nx - x0, nz - z0
+        seg_len = max(1e-6, hypot(dx, dz))
+        out_x, out_z = dx / seg_len, dz / seg_len
         next_yaw = atan2(dx, dz)
         span = sim.habitat.step * max(
             1.0, hypot(animal.next_cell[0] - animal.cell[0], animal.next_cell[1] - animal.cell[1])
@@ -95,23 +100,67 @@ def motion(
             1.0, animal.progress + elapsed * animal.travel_speed / span
         )
         distance += (phase - animal.progress) * span
-        offset = (next_yaw - last_yaw + pi) % (2 * pi) - pi
-        yaw = last_yaw + offset * _ease(min(1.0, phase * 3.5))
-        grade = atan2(
-            terrain.surface_height(nx, nz) - terrain.surface_height(x, z), hypot(dx, dz)
-        )
         if animal.species == Species.RABBIT:
             phase_xz, air = hop_phase(phase)
             sprint = animal.action in (Action.FLEE, Action.SEEK_BURROW)
             rise = air * (0.70 if sprint else 0.49)
-            pitch = 0.32 * grade + rise * (1 - 2 * phase) * 1.15
         else:
-            pitch = grade * 0.45
             phase_xz = phase
-        x += dx * phase_xz
-        z += dz * phase_xz
+
+        use_spline = False
+        if previous is not None and previous != animal.cell and previous != animal.next_cell:
+            px0, pz0 = sim.habitat.position(previous)
+            in_dx, in_dz = x0 - px0, z0 - pz0
+            in_len = max(1e-6, hypot(in_dx, in_dz))
+            in_x, in_z = in_dx / in_len, in_dz / in_len
+            if in_x * out_x + in_z * out_z > -0.25:
+                use_spline = True
+                s = phase_xz
+                s2, s3 = s * s, s * s * s
+                t0x, t0z = in_x * seg_len, in_z * seg_len
+                t1x, t1z = dx, dz
+                h00 = 2.0 * s3 - 3.0 * s2 + 1.0
+                h10 = s3 - 2.0 * s2 + s
+                h01 = -2.0 * s3 + 3.0 * s2
+                h11 = s3 - s2
+                x = h00 * x0 + h10 * t0x + h01 * nx + h11 * t1x
+                z = h00 * z0 + h10 * t0z + h01 * nz + h11 * t1z
+                dh00 = 6.0 * s2 - 6.0 * s
+                dh10 = 3.0 * s2 - 4.0 * s + 1.0
+                dh01 = -6.0 * s2 + 6.0 * s
+                dh11 = 3.0 * s2 - 2.0 * s
+                vx = dh00 * x0 + dh10 * t0x + dh01 * nx + dh11 * t1x
+                vz = dh00 * z0 + dh10 * t0z + dh01 * nz + dh11 * t1z
+                yaw = atan2(vx, vz) if hypot(vx, vz) > 1e-5 else next_yaw
+                if animal.species in (Species.FOX, Species.WOLF):
+                    cross_turn = in_x * out_z - in_z * out_x
+                    turn_lean = max(
+                        -0.14, min(0.14, -cross_turn * sin(pi * phase_xz) * 0.16)
+                    )
+        if not use_spline:
+            offset = (next_yaw - last_yaw + pi) % (2 * pi) - pi
+            yaw = last_yaw + offset * _ease(min(1.0, phase * 3.5))
+            x = x0 + dx * phase_xz
+            z = z0 + dz * phase_xz
+
+    nx_n, ny_n, nz_n = terrain.surface_normal(x, z)
+    sy_m, cy_m = sin(yaw), cos(yaw)
+    dh_fwd = -(nx_n * sy_m + nz_n * cy_m) / max(0.25, ny_n)
+    dh_side = -(nx_n * cy_m - nz_n * sy_m) / max(0.25, ny_n)
+    slope_pitch = max(-0.52, min(0.52, atan2(dh_fwd, 1.0)))
+    slope_roll = max(-0.42, min(0.42, atan2(dh_side, 1.0) * 0.72))
+    if animal.next_cell is not None:
+        if animal.species == Species.RABBIT:
+            pitch = 0.65 * slope_pitch + rise * (1 - 2 * phase) * 1.15
+            roll = slope_roll * (1.0 - 0.5 * min(1.0, rise / 0.5))
+        else:
+            pitch = 0.85 * slope_pitch
+            roll = max(-0.45, min(0.45, slope_roll + turn_lean))
+    else:
+        pitch = 0.72 * slope_pitch
+        roll = slope_roll
     gait = animal.fox_gait_at(elapsed) if animal.species in (Species.FOX, Species.WOLF) else 0.0
-    return Motion(x, z, yaw, phase, distance, rise, pitch, gait)
+    return Motion(x, z, yaw, phase, distance, rise, pitch, gait, roll)
 
 
 def paw_cycle(
@@ -166,17 +215,20 @@ def animal_parts(
     tint = 0.95 + 0.10 * (animal.id % 5) / 4
     body = tuple(min(0.98, channel * tint) for channel in body)
     sy, cy = sin(pose.yaw), cos(pose.yaw)
+    roll = pose.roll
+    cr, sr = cos(roll), sin(roll)
     passive_pitch = 0.045 * sin(time * 2 + animal.id)
     if rabbit and alert and not moving:
-        pitch = passive_pitch + 0.26
+        pitch = pose.pitch + passive_pitch + 0.26
     else:
-        pitch = pose.pitch if moving else passive_pitch
+        pitch = pose.pitch if moving else pose.pitch + passive_pitch
     c, s = cos(pitch), sin(pitch)
 
     def world(x: float, y: float, z: float, *, rotate_body: bool = True) -> Vec3:
         if rotate_body:
-            y -= 0.12 * stalk
-            y, z = 0.52 + c * (y - 0.52) + s * z, -s * (y - 0.52) + c * z
+            dy = (y - 0.12 * stalk) - 0.52
+            x, dy = cr * x - sr * dy, sr * x + cr * dy
+            y, z = 0.52 + c * dy + s * z, -s * dy + c * z
         return (
             pose.x + size * (x * cy + z * sy),
             y0 + size * y,
@@ -202,6 +254,7 @@ def animal_parts(
                 pose.yaw,
                 pitch + p,
                 animal.id,
+                roll=roll,
             )
         )
 
