@@ -65,3 +65,61 @@ def test_coastal_replay_keeps_flight_above_seabed() -> None:
     )
     assert delivered > 0 and caught == delivered + carried
     assert (coasts[1].catches, coasts[1].deliveries) == (caught, delivered)
+
+
+def test_bird_flocking_banking_glide_and_recruitment() -> None:
+    terrain = Terrain(TerrainParams(seed=2026, grid=41))
+    water = AquaticLife(terrain, 2026)
+    coast = CoastalBirds(terrain, water, 2026)
+    max_bank = 0.0
+    saw_glide = False
+    min_pair = 999.0
+
+    for tick in range(960):
+        t = (tick + 1) * STEP
+        water.step(STEP, t, 0.72, 0.60, threats=coast.diving_positions())
+        coast.step(STEP, t, 0.72, 0.05)
+        flying = [
+            b
+            for col in coast.colonies
+            for b in col.birds
+            if b.flight != Flight.ROOST and b.age >= 16
+        ]
+        for b in flying:
+            max_bank = max(max_bank, abs(b.bank))
+            saw_glide = saw_glide or b.gliding
+        cruising = [
+            b for b in flying if b.flight in (Flight.PATROL, Flight.HUNT)
+        ]
+        if tick >= 120 and len(cruising) >= 2:
+            for i, a in enumerate(cruising):
+                for j in range(i + 1, len(cruising)):
+                    b = cruising[j]
+                    min_pair = min(
+                        min_pair,
+                        hypot(
+                            a.position[0] - b.position[0],
+                            a.position[1] - b.position[1],
+                            a.position[2] - b.position[2],
+                        ),
+                    )
+
+    assert max_bank > 0.04
+    assert saw_glide
+    assert coast.recruits > 0
+    assert min_pair > 0.70
+
+
+def test_stranded_single_sex_colony_disperses_to_mate() -> None:
+    terrain = Terrain(TerrainParams(seed=2026, grid=41))
+    water = AquaticLife(terrain, 2026)
+    coast = CoastalBirds(terrain, water, 2026)
+    assert len(coast.colonies) >= 2
+    col_a, col_b = coast.colonies[0], coast.colonies[1]
+    col_a.birds = [b for b in col_a.birds if not b.female][:1]
+    col_b.birds = [b for b in col_b.birds if b.female][:1]
+    for b in col_a.birds + col_b.birds:
+        b.age = 40.0
+    coast.step(STEP, STEP, 0.7, 0.0)
+    assert coast.dispersals >= 1
+    assert any(len({b.female for b in c.birds}) == 2 for c in (col_a, col_b))
