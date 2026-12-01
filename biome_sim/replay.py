@@ -12,6 +12,7 @@ from biome_sim.habitat import Habitat
 from biome_sim.life import STEP, CarrotStage, Death, LifeSimulation, Sex, Species
 from biome_sim.pollination import Bloom
 from biome_sim.scenario import Scenario
+from biome_sim.story import character_name, clan_name
 from biome_sim.terrain.terrain import Terrain, TerrainParams
 from biome_sim.weather import season_at
 
@@ -198,6 +199,17 @@ def report(sim: LifeSimulation, seed: int) -> dict[str, object]:
         },
         "notable_lineages": _notable_lineages(sim),
         "clans": _top_clans(sim),
+        "landmarks": [
+            {
+                "name": lm.name,
+                "kind": lm.kind,
+                "x": round(lm.x, 1),
+                "z": round(lm.z, 1),
+                "elevation": round(lm.elevation, 1),
+            }
+            for lm in sim.landmarks.landmarks
+        ],
+        "story_events": [ev.to_dict() for ev in sim.story.recent(16)],
     }
 
 
@@ -210,10 +222,13 @@ def _top_clans(sim: LifeSimulation) -> list[dict[str, object]]:
     for cid in all_clans:
         members = living_members.get(cid, [])
         species = sim.clan_species.get(cid)
+        sp_val = species.value if species is not None else "unknown"
+        cname = members[0].clan_name if members and members[0].clan_name else clan_name(sim.seed, cid, sp_val)
         summaries.append(
             {
                 "lineage_id": cid,
-                "species": species.value if species is not None else "unknown",
+                "clan_name": cname,
+                "species": sp_val,
                 "living": len(members),
                 "births": sim.clan_births.get(cid, 0),
                 "islands": sorted(sim.clan_islands.get(cid, ())),
@@ -228,6 +243,8 @@ def _notable_lineages(sim: LifeSimulation) -> list[dict[str, object]]:
     living = [
         {
             "id": a.id,
+            "name": a.name or character_name(sim.seed, a.id, a.species.value),
+            "clan_name": a.clan_name or clan_name(sim.seed, a.lineage_id, a.species.value),
             "species": a.species.value,
             "variant": a.variant_name,
             "generation": a.generation,
@@ -316,7 +333,8 @@ def format_chronicle(data: dict[str, object]) -> str:
         for item in lineages:
             status = item.get("status") or f"deceased: {item.get('cause_of_death', 'unknown')}"
             lines.append(
-                f"  #{item['id']} {item['species']} [{item['variant']}] gen {item['generation']}, "
+                f"  {item.get('name', '')} ({item.get('clan_name', '')}) "
+                f"#{item['id']} {item['species']} [{item['variant']}] gen {item['generation']}, "
                 f"age {item['age']}s ({status}), score {item['score']} "
                 f"[crossings={item['crossings']}, escapes={item['escapes']}, hunts={item['hunts']}, offspring={item['offspring']}]"
             )
@@ -328,8 +346,9 @@ def format_chronicle(data: dict[str, object]) -> str:
         lines.append("  None active.")
     else:
         for clan in clans[:5]:
+            cname = clan.get("clan_name") or f"Clan #{clan['lineage_id']}"
             lines.append(
-                f"  Clan #{clan['lineage_id']} ({clan['species']}): "
+                f"  {cname} (Clan #{clan['lineage_id']}, {clan['species']}): "
                 f"living={clan['living']}, births={clan['births']}, "
                 f"islands={clan['islands']}, variants={clan['variants']}"
             )
