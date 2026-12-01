@@ -27,6 +27,7 @@ def populations(sim: LifeSimulation) -> dict[str, int]:
         "fish": sum(len(school.fish) for school in sim.aquatic.schools)
         if sim.aquatic
         else 0,
+        "hawks": len(sim.hawks.hawks) if sim.hawks else 0,
     }
 
 

@@ -158,6 +158,13 @@ def _draw_overview(
                 BIRD_COLOR,
             )
         )
+    if sim.berries.bushes or (sim.hawks and sim.hawks.hawks):
+        rows.append(
+            (
+                f"Berries {sim.berries.total_ripe} ripe  ·  Hawks {len(sim.hawks.hawks) if sim.hawks else 0} ({sim.hawks.catches if sim.hawks else 0} stoops)",
+                (229, 134, 146),
+            )
+        )
     if sim.scenario != Scenario.NATURAL:
         rows.insert(1, (sim.scenario.label, (240, 205, 131)))
     _panel(screen, font, rows)

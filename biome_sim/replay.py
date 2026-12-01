@@ -152,6 +152,17 @@ def report(sim: LifeSimulation, seed: int) -> dict[str, object]:
             "transfers": sim.pollination.transfers,
             "hatches": sim.pollination.hatches,
         },
+        "berries": {
+            "bushes": len(sim.berries.bushes),
+            "ripe": sim.berries.total_ripe,
+            "eaten": sim.berries.eaten,
+        },
+        "raptors": {
+            "hawks": len(sim.hawks.hawks) if sim.hawks else 0,
+            "rabbits_caught": sim.hawks.catches if sim.hawks else 0,
+            "frogs_caught": sim.hawks.frog_catches if sim.hawks else 0,
+            "stoops": sim.hawks.stoops if sim.hawks else 0,
+        },
         "genetics": {
             species.value: _trait_summary(
                 [a for a in sim.animals.values() if a.species == species]

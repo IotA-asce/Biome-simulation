@@ -9,6 +9,7 @@ from enum import StrEnum
 from math import hypot, sin, tau
 
 from biome_sim.aquatic import AquaticLife
+from biome_sim.berries import BerryField
 from biome_sim.birds import CoastalBirds
 from biome_sim.core.prng import Mulberry32
 from biome_sim.habitat import Cell, Habitat
@@ -16,6 +17,7 @@ from biome_sim.nutrients import CarrionCycle, Remains
 from biome_sim.observations import HISTORY_SECONDS, SAMPLE_SECONDS, Observation
 from biome_sim.pollination import Bloom, Pollination
 from biome_sim.rainwater import RainPools
+from biome_sim.raptors import IslandHawks
 from biome_sim.scenario import Scenario
 from biome_sim.shore import ShoreDrift
 from biome_sim.terrain.terrain import Terrain
@@ -364,6 +366,13 @@ class LifeSimulation:
             | self.pools.basins.keys()
         )
         self.pollination = Pollination(habitat, seed, occupied, populate=populate)
+        berry_occupied = occupied | frozenset(self.pollination.flowers) | frozenset(self.pollination.hives)
+        self.berries = BerryField(habitat, seed, berry_occupied, populate=populate)
+        self.hawks = (
+            IslandHawks(terrain, habitat, seed, populate=populate and scenario != Scenario.NO_HAWKS)
+            if populate
+            else None
+        )
         if scenario == Scenario.NO_FOXES:
             self.animals = {
                 key: animal
@@ -583,7 +592,20 @@ class LifeSimulation:
 
         light = daylight(self.time)
         self.wetlands.step(STEP, warmth, self.weather.rain, light)
+        prev_transfers = self.pollination.transfers
         self.pollination.step(STEP, warmth, moisture_offset, self.weather.rain, light)
+        if self.pollination.transfers > prev_transfers and self.berries.bushes:
+            for bee in self.pollination.workers.values():
+                if bee.pollen_from is not None:
+                    self.berries.boost_near(bee.cell)
+        self.berries.step(STEP, warmth, moisture_offset, self.weather.rain)
+        if self.hawks is not None:
+            rabbits_now = [a for a in self.animals.values() if a.species == Species.RABBIT]
+            for prey in self.hawks.step(
+                STEP, self.time, light, self.weather.rain, rabbits_now, self.wetlands, self._seasonal_frost()
+            ):
+                if prey.id in self.animals:
+                    self._kill(prey, Death.PREDATION)
         if self.aquatic is not None:
             threats = (
                 self.coastal.diving_positions() if self.coastal is not None else ()
@@ -689,6 +711,8 @@ class LifeSimulation:
                 rabbit_size=round(mean_size, 3),
                 rabbit_coat=round(mean_coat, 3),
                 max_generation=max_gen,
+                ripe_berries=self.berries.total_ripe,
+                hawks=len(self.hawks.hawks) if self.hawks is not None else 0,
             )
         )
 
@@ -928,6 +952,21 @@ class LifeSimulation:
                 self._move(animal, prey_route, Action.HUNT)
                 return None
 
+            if self.berries.bushes and animal.hunger >= 0.48:
+                berry_cell = self._route(
+                    cell,
+                    6,
+                    lambda t: t in self.berries.bushes and self.berries.bushes[t].berries > 0,
+                )
+                if berry_cell == cell and self.berries.harvest(cell):
+                    animal.hunger = max(0.0, animal.hunger - 0.25)
+                    animal.weight = min(1.70, animal.weight + 0.03)
+                    animal.action, animal.busy = Action.EAT, 1.1
+                    return None
+                if berry_cell is not None:
+                    self._move(animal, berry_cell, Action.FORAGE)
+                    return None
+
         if self._seek_birth_site(animal, occupants):
             return None
 
@@ -1114,6 +1153,10 @@ class LifeSimulation:
             and abs(cell[0] - fox.cell[0]) + abs(cell[1] - fox.cell[1])
             <= fear - (fox.action == Action.STALK)
         ]
+        if self.hawks is not None:
+            for scell in self.hawks.stooping_cells():
+                if abs(cell[0] - scell[0]) + abs(cell[1] - scell[1]) <= 3:
+                    threats.append(scell)
         if (
             not threats
             and self.thumps
