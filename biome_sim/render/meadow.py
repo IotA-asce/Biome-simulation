@@ -117,36 +117,45 @@ def draw_meadow_models(
             y += (y1 - y) * progress + 1.75 * sin(pi * progress)
             y = max(y, terrain.surface_height(x, z) + 0.53)
         sy, cy = sin(yaw), cos(yaw)
-        parts["rock"].append(
-            Instance((x, y, z), (0.105, 0.095, 0.185), (0.96, 0.67, 0.17), yaw)
+        parts.setdefault("fish_body", []).append(
+            Instance((x, y, z), (0.10, 0.095, 0.19), (0.96, 0.67, 0.17), yaw)
         )
-        parts["rock"].append(
+        parts.setdefault("rock", []).append(
             Instance(
                 (x - 0.042 * sy, y, z - 0.042 * cy),
-                (0.113, 0.101, 0.052),
+                (0.110, 0.098, 0.052),
                 (0.105, 0.083, 0.060),
                 yaw,
             )
         )
-        parts["rock"].append(
+        parts.setdefault("body", []).append(
             Instance(
                 (x + 0.15 * sy, y + 0.008, z + 0.15 * cy),
-                (0.084, 0.083, 0.079),
+                (0.082, 0.080, 0.078),
                 (0.19, 0.143, 0.080),
                 yaw,
             )
         )
         if bee.destination is not None:
-            flap = 0.06 * sin(91 * time + 2.3 * bee.id)
-            for side in (-1, 1):
-                parts["rock"].append(
-                    Instance(
-                        (x + side * 0.125 * cy, y + 0.08 + flap, z - side * 0.125 * sy),
-                        (0.145, 0.023, 0.074),
-                        (0.83, 0.94, 0.95),
-                        yaw,
-                    )
+            flap = 0.55 * sin(91 * time + 2.3 * bee.id)
+            parts.setdefault("wing_outer_left", []).append(
+                Instance(
+                    (x - 0.05 * cy + 0.06 * sy, y + 0.075, z + 0.05 * sy + 0.06 * cy),
+                    (0.24, 1.0, 0.22),
+                    (0.83, 0.94, 0.95),
+                    yaw,
+                    roll=-flap,
                 )
+            )
+            parts.setdefault("wing_outer_right", []).append(
+                Instance(
+                    (x + 0.05 * cy + 0.06 * sy, y + 0.075, z - 0.05 * sy + 0.06 * cy),
+                    (0.24, 1.0, 0.22),
+                    (0.83, 0.94, 0.95),
+                    yaw,
+                    roll=flap,
+                )
+            )
     _draw_butterflies(parts, state, terrain, time)
 
 

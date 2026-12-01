@@ -45,9 +45,9 @@ def test_fish_smooth_turning_swim_phase_and_pitch_aligned_rendering() -> None:
     sample.prev_x, sample.prev_y, sample.prev_z = sample.x, sample.y, sample.z
     parts: dict = defaultdict(list)
     draw_fish_models(parts, water, 10.0, STEP)
-    body = next(inst for inst in parts["body"] if abs(inst.position[0] - sample.x) < 0.05 and abs(inst.position[2] - sample.z) < 0.05)
+    body = next(inst for inst in parts["fish_body"] if abs(inst.position[0] - sample.x) < 0.05 and abs(inst.position[2] - sample.z) < 0.05)
     # Tail shifts downward in world Y when pitching nose-up (+0.40 rad) around rigid body frame.
-    tail = min(parts["rock"], key=lambda inst: (inst.position[0] - sample.x) ** 2 + (inst.position[2] - (sample.z - 0.5)) ** 2)
+    tail = min(parts["fish_tail"], key=lambda inst: (inst.position[0] - sample.x) ** 2 + (inst.position[2] - (sample.z - 0.5)) ** 2)
     assert tail.position[1] < body.position[1]
     assert abs(tail.pitch - body.pitch) < 1e-6
 

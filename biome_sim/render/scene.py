@@ -14,16 +14,29 @@ from biome_sim.render import shaders
 from biome_sim.render.camera import CameraFrame
 from biome_sim.render.mesh import (
     Instance,
+    beak_mesh,
+    bird_body,
+    brush_tail,
     cone,
     conifer_crown,
+    ear_blade,
+    fin_blade,
+    fish_body,
+    fish_tail,
     grass_tuft,
+    limb_taper,
+    mammal_torso,
     normalize,
     plane,
     pool_disc,
     river_mesh,
+    snout_wedge,
     sphere,
+    tail_fan,
     terrain_mesh,
+    wing_inner,
     wing_mesh,
+    wing_outer,
 )
 from biome_sim.render.models import (
     Parts,
@@ -130,6 +143,21 @@ class Scene:
         }
         self.dynamic["wing_left"] = Batch(ctx, self.program, wing_mesh(-1))
         self.dynamic["wing_right"] = Batch(ctx, self.program, wing_mesh(1))
+        self.dynamic["fish_body"] = Batch(ctx, self.program, fish_body())
+        self.dynamic["fish_tail"] = Batch(ctx, self.program, fish_tail())
+        self.dynamic["fin_blade"] = Batch(ctx, self.program, fin_blade())
+        self.dynamic["bird_body"] = Batch(ctx, self.program, bird_body())
+        self.dynamic["wing_inner_left"] = Batch(ctx, self.program, wing_inner(-1))
+        self.dynamic["wing_inner_right"] = Batch(ctx, self.program, wing_inner(1))
+        self.dynamic["wing_outer_left"] = Batch(ctx, self.program, wing_outer(-1))
+        self.dynamic["wing_outer_right"] = Batch(ctx, self.program, wing_outer(1))
+        self.dynamic["tail_fan"] = Batch(ctx, self.program, tail_fan())
+        self.dynamic["beak"] = Batch(ctx, self.program, beak_mesh())
+        self.dynamic["mammal_torso"] = Batch(ctx, self.program, mammal_torso())
+        self.dynamic["snout"] = Batch(ctx, self.program, snout_wedge())
+        self.dynamic["ear"] = Batch(ctx, self.program, ear_blade())
+        self.dynamic["brush_tail"] = Batch(ctx, self.program, brush_tail())
+        self.dynamic["limb"] = Batch(ctx, self.program, limb_taper())
         self.shelters = {
             key: Batch(ctx, self.program, self.meshes[key]) for key in ("body", "rock")
         }

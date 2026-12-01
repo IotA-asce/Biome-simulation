@@ -94,28 +94,46 @@ def _frog(
         )
 
     tuck = 0.055 if phase < 0.13 else 0.0
-    part(0, 0.23 - tuck, -0.10, (0.27, 0.18, 0.35), flank)
-    part(0, 0.23 - tuck, 0.19, (0.28, 0.144, 0.22), skin)
-    part(0, 0.13 - tuck, 0.26, (0.23, 0.064, 0.16), (0.61, 0.61, 0.36))
-    for side in (-1, 1):
-        part(side * 0.18, 0.32 - tuck, 0.26, (0.10, 0.088, 0.102), eye)
-        part(side * 0.205, 0.346 - tuck, 0.329, (0.057, 0.049, 0.036), pupil)
-        part(
-            side * 0.244,
-            0.13,
-            -0.19 - air * 0.12,
-            (0.14, 0.12, 0.27),
+    part(0, 0.23 - tuck, -0.05, (0.26, 0.17, 0.36), flank)
+    parts.setdefault("mammal_torso", []).append(
+        Instance(
+            (
+                x + size * (0.0 * cy + (-0.02) * sy),
+                y + size * (cp * (0.23 - tuck) + sp * (-0.02)),
+                z + size * (-0.0 * sy + (-sp * (0.23 - tuck) + cp * (-0.02)) * cy),
+            ),
+            (0.24 * size, 0.17 * size, 0.36 * size),
             skin,
-            side * 0.44,
+            frog.yaw,
+            pitch,
         )
-        part(
-            side * 0.33,
-            0.045 + air * 0.038,
-            -0.25 - air * 0.27,
-            (0.084, 0.041, 0.21),
-            flank,
-            side * 0.59,
+    )
+    part(0, 0.13 - tuck, 0.24, (0.22, 0.068, 0.16), (0.61, 0.61, 0.36))
+    for side in (-1, 1):
+        part(side * 0.18, 0.32 - tuck, 0.25, (0.10, 0.088, 0.102), eye)
+        part(side * 0.205, 0.346 - tuck, 0.32, (0.057, 0.049, 0.036), pupil)
+        # Articulated hind leg extending back during mid-leap and tucking cleanly on landing
+        kick = 0.68 * air
+        hip = (
+            x + size * (side * 0.20 * cy - 0.16 * sy),
+            y + size * (0.17 - tuck),
+            z + size * (-side * 0.20 * sy - 0.16 * cy),
         )
+        knee_local = (side * 0.32, 0.22 + kick * 0.05, -0.08 - kick * 0.36)
+        ankle_local = (side * 0.30, 0.05 + kick * 0.08, -0.26 - kick * 0.56)
+        for seg_a, seg_b, col in (
+            (hip, (x + size * (knee_local[0] * cy + knee_local[2] * sy), y + size * knee_local[1], z + size * (-knee_local[0] * sy + knee_local[2] * cy)), skin),
+            (
+                (x + size * (knee_local[0] * cy + knee_local[2] * sy), y + size * knee_local[1], z + size * (-knee_local[0] * sy + knee_local[2] * cy)),
+                (x + size * (ankle_local[0] * cy + ankle_local[2] * sy), y + size * ankle_local[1], z + size * (-ankle_local[0] * sy + ankle_local[2] * cy)),
+                flank,
+            ),
+        ):
+            dx_l, dy_l, dz_l = seg_b[0] - seg_a[0], seg_b[1] - seg_a[1], seg_b[2] - seg_a[2]
+            mid_p = ((seg_a[0] + seg_b[0]) * 0.5, (seg_a[1] + seg_b[1]) * 0.5, (seg_a[2] + seg_b[2]) * 0.5)
+            lp = atan2(-(dx_l * sy + dz_l * cy), dy_l)
+            ll = (dx_l * dx_l + dy_l * dy_l + dz_l * dz_l) ** 0.5 * 0.5 + 0.035 * size
+            parts.setdefault("limb", []).append(Instance(mid_p, (0.068 * size, ll, 0.068 * size), col, frog.yaw, lp))
         part(
             side * 0.13,
             0.082 + air * 0.07,
