@@ -157,6 +157,12 @@ def report(sim: LifeSimulation, seed: int) -> dict[str, object]:
             "ripe": sim.berries.total_ripe,
             "eaten": sim.berries.eaten,
         },
+        "wildfire": {
+            "active_burning": len(sim.wildfire.burning),
+            "fertile_ash": len(sim.wildfire.ash),
+            "ignitions": sim.wildfire.ignitions,
+            "cells_burned": sim.wildfire.cells_burned,
+        },
         "raptors": {
             "hawks": len(sim.hawks.hawks) if sim.hawks else 0,
             "rabbits_caught": sim.hawks.catches if sim.hawks else 0,

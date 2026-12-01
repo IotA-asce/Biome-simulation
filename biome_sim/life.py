@@ -23,6 +23,7 @@ from biome_sim.shore import ShoreDrift
 from biome_sim.terrain.terrain import Terrain
 from biome_sim.wetlands import WetlandFrogs
 from biome_sim.weather import SEASON_LENGTH, Condition, Weather, daylight
+from biome_sim.wildfire import WildfireField
 
 STEP = 0.125  # Simulated seconds per tick.
 BURROW_CAPACITY = 3
@@ -412,6 +413,9 @@ class LifeSimulation:
         self.pollination = Pollination(habitat, seed, occupied, populate=populate)
         berry_occupied = occupied | frozenset(self.pollination.flowers) | frozenset(self.pollination.hives)
         self.berries = BerryField(habitat, seed, berry_occupied, populate=populate)
+        self.wildfire = WildfireField(
+            habitat, seed, ignite_early=(scenario == Scenario.WILDFIRE)
+        )
         self.hawks = (
             IslandHawks(terrain, habitat, seed, populate=populate and scenario != Scenario.NO_HAWKS)
             if populate
@@ -444,6 +448,11 @@ class LifeSimulation:
             }
         elif scenario == Scenario.PERMANENT_WATER:
             self.pools.disable()
+        elif scenario == Scenario.WILDFIRE:
+            self.weather.condition = Condition.DRY
+            self.weather.remaining = 60.0
+            self.weather.dry = 0.80
+            self.weather.moisture_delta = -0.10
         self._water_routes = self._freshwater_routes()
         founders = Counter(animal.species for animal in self.animals.values())
         self._record_observation(founders)
@@ -641,13 +650,17 @@ class LifeSimulation:
             self._water_routes = self._freshwater_routes()
         local_water = self.pools.fed_soil
         self.carrion.step(STEP, warmth, self.weather.rain, self.plants)
+        for ashed in self.wildfire.step(STEP, self.weather, warmth):
+            if self.berries.bushes:
+                self.berries.boost_near(ashed)
         for cell, plant in self.plants.items():
             if plant.advance(
                 self.habitat.land[cell].moisture
                 + moisture_offset
                 + local_water.get(cell, 0.0),
                 warmth,
-                self.carrion.fertility.get(cell, 0.0),
+                self.carrion.fertility.get(cell, 0.0)
+                + self.wildfire.fertility_bonus(cell),
             ):
                 self.stats.carrots_rotted += 1
 
@@ -948,6 +961,22 @@ class LifeSimulation:
         wolf = animal.species == Species.WOLF
         if animal.sheltered:
             return None
+        if self.wildfire.burning and neighbors:
+            fire = next(
+                (
+                    f
+                    for f in self.wildfire.burning
+                    if abs(f[0] - cell[0]) + abs(f[1] - cell[1]) <= 3
+                ),
+                None,
+            )
+            if fire is not None:
+                safest = max(
+                    neighbors,
+                    key=lambda t: abs(t[0] - fire[0]) + abs(t[1] - fire[1]),
+                )
+                self._move(animal, safest, Action.FLEE)
+                return None
         if rabbit and self._avoid_foxes(animal, occupants, foxes):
             return None
         if (
