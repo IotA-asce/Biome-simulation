@@ -26,3 +26,5 @@ class Observation:
     rabbit_size: float = 1.0
     rabbit_coat: float = 0.5
     max_generation: int = 1
+    ripe_berries: int = 0
+    hawks: int = 0

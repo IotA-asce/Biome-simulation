@@ -13,6 +13,7 @@ from biome_sim.render.frogs import draw_frogs
 from biome_sim.render.meadow import draw_meadow_models
 from biome_sim.render.mesh import Instance, Vec3
 from biome_sim.render.ocean import draw_fish_models
+from biome_sim.render.raptors import draw_berries_and_hawks
 from biome_sim.render.shorebirds import draw_coastal_birds
 from biome_sim.render.trees import broadleaf_tree
 from biome_sim.terrain.terrain import Terrain
@@ -442,6 +443,7 @@ def life_geometry(
         animal_parts(parts, animal, pose, terrain, sim.time + elapsed)
     draw_meadow_models(parts, sim.pollination, terrain, sim.time + elapsed, elapsed)
     draw_frogs(parts, sim.wetlands, terrain, sim.time + elapsed, elapsed)
+    draw_berries_and_hawks(parts, sim.berries, sim.hawks, terrain, sim.time + elapsed, elapsed)
     if underwater and sim.aquatic is not None:
         draw_fish_models(parts, sim.aquatic, sim.time + elapsed, elapsed)
     if sim.coastal is not None:
