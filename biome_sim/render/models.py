@@ -525,9 +525,60 @@ def life_geometry(
     if sim.coastal is not None:
         draw_coastal_birds(parts, sim.coastal, sim.time + elapsed, elapsed)
     _draw_ice_straits(parts, sim, sim.time + elapsed)
+    _draw_wildfires(parts, sim, terrain, sim.time + elapsed)
     _draw_snow_tracks(parts, sim, terrain, sim.time + elapsed)
     _draw_atmospherics(parts, sim, terrain, sim.time + elapsed)
     return parts
+
+
+def _draw_wildfires(
+    parts: Parts, sim: LifeSimulation, terrain: Terrain, time: float
+) -> None:
+    if not sim.wildfire.burning and not sim.wildfire.ash:
+        return
+    for cell in sim.wildfire.ash:
+        x, z = sim.habitat.position(cell)
+        y = terrain.surface_height(x, z)
+        parts["rock"].append(
+            Instance((x, y + 0.03, z), (0.85, 0.06, 0.85), (0.14, 0.13, 0.12))
+        )
+    for cell, remaining in sim.wildfire.burning.items():
+        x, z = sim.habitat.position(cell)
+        y = terrain.surface_height(x, z)
+        flicker = 0.72 + 0.25 * sin(time * 9.5 + x * 0.7 + z * 0.5)
+        fade = min(1.0, remaining / 4.0)
+        parts["rock"].append(
+            Instance((x, y + 0.04, z), (0.88, 0.07, 0.88), (0.12, 0.10, 0.09))
+        )
+        parts["cone"].append(
+            Instance(
+                (x, y + 0.36 * flicker * fade, z),
+                (0.32 * fade, 0.76 * flicker * fade, 0.32 * fade),
+                (0.96, 0.42, 0.08),
+                yaw=(time * 2.0 + x) % tau,
+            )
+        )
+        parts["cone"].append(
+            Instance(
+                (x + 0.12 * sin(time * 7.0 + z), y + 0.28 * flicker * fade, z),
+                (0.18 * fade, 0.54 * flicker * fade, 0.18 * fade),
+                (0.98, 0.78, 0.22),
+            )
+        )
+        for p in range(2):
+            rise = (time * 1.65 + p * 1.2 + x * 0.3) % 2.4
+            s = 0.14 + 0.12 * (rise / 2.4)
+            parts["body"].append(
+                Instance(
+                    (
+                        x + 0.24 * sin(time * 1.4 + rise + p),
+                        y + 1.15 + rise,
+                        z + 0.20 * cos(time * 1.1 + p),
+                    ),
+                    (s, s * 0.78, s),
+                    (0.26, 0.25, 0.24),
+                )
+            )
 
 
 def _draw_snow_tracks(
