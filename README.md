@@ -148,6 +148,7 @@ Isolate specific ecological dependencies with `--scenario`:
 | `no-foxes` | Removes founding foxes |
 | `no-hawks` | Removes soaring island hawks |
 | `no-wolves` | Removes founding apex wolves |
+| `wildfire` | Starts an early dry-spell wildfire with fertile ash succession |
 | `no-bees` | Leaves wildflowers without pollinators |
 | `no-birds` | Starts with empty coastal bird nests |
 | `permanent-water` | Keeps rain pools dry so foxes rely strictly on rivers and springs |
@@ -165,12 +166,14 @@ Isolate specific ecological dependencies with `--scenario`:
 | `no-hawks` | `15/16` (40.1) | `14/16` (16.0) | `13/16` (110.0) | `9/16` (7.2) | `7/16` (3.5) | `0/16` (0.0) | `0.7` |
 | `no-foxes` | `15/16` (40.1) | `14/16` (16.0) | `16/16` (138.1) | `0/16` (0.0) | `10/16` (4.9) | `16/16` (2.0) | `48.4` |
 
+Final pre-Episode-2 60-minute regression (`28,800` ticks across Seeds 1–16, `natural`): `fish=16/16` (46.9), `birds=15/16` (16.9), `rabbits=14/16` (112.9), `foxes=9/16` (6.8), `wolves=11/16` (4.5), `hawks=16/16` (2.0), `frogs=16/16`, `bees=16/16`, `salmon_caught=174`.
+
 ---
 
 ## 3D Renderer & Procedural Soundscape
 
-- **Depth-Tested OpenGL 3.3 Engine (`biome_sim/render/`)**: Instanced meshes share a single depth buffer across terrain, vegetation, shelters, and wildlife, paired with a 3072×3072 dynamic sun shadow map, warped Voronoi underwater caustics, surface plunge splashes, thump rings, seasonal atmospherics, FXAA-style edge filtering, and a crisp native HUD composite pass (`Land`, `Meadow`, `Wetlands`, `Coast`, and `Genetics` tabs).
-- **Articulated Motion & Camera Clearance**: Rabbits push off across uneven slopes and raise sentinel posture after thump warnings; foxes and wolves blend between walk, low stalk, and diagonal trot/chase; coastal birds and hawks bank into turns and dives.
+- **Depth-Tested OpenGL 3.3 Engine (`biome_sim/render/`)**: Instanced meshes share a single depth buffer across terrain, vegetation, shelters, and wildlife, paired with a 3072×3072 dynamic sun shadow map, drifting cloud shadows & golden-hour tinting, warped Voronoi underwater caustics, winter strait ice floes, snow tracks, surface plunge splashes, ground thump rings, wildfire flames & ash, seasonal atmospherics, FXAA-style edge filtering, and native HUD/minimap overlays (`Land`, `Meadow`, `Wetlands`, `Coast`, and `Genetics` tabs, plus dashed archipelago straits, wolf pack halos, hawk rings, and ember markers on `M`).
+- **Articulated Motion & Wildlife Cycles**: Rabbits raise upright sentinel posture after thumps; foxes and wolves blend walk, stalk, and trot/chase (with dusk wolf howls); meadow butterflies orbit blooms by day; spring and autumn salmon leap up coastal river streams; coastal birds and hawks bank into turns and dives.
 - **Procedural Audio (`biome_sim/soundscape.py`)**: Synthesizes local wind and rain ambience, beehive buzz, wetland frog croaks, rabbit alarm thumps, predator footfalls, stooping hawk cries, coastal seabird calls, and distant dusk/hunting wolf howls.
 
 ---
@@ -182,9 +185,11 @@ The simulation steps at a fixed `0.125 s` timestep decoupled from rendering so h
 ```text
 biome_sim/
 ├── app.py              # Main Pygame + ModernGL observer loop & camera presets
-├── life.py             # Fixed-step land food web, genetics, wolves, dispersal & biographies
+├── life.py             # Fixed-step land food web, genetics, wolves, clans & dispersal
 ├── berries.py          # Sunny wild berry bushes boosted by bee pollination
 ├── raptors.py          # Soaring & stooping island hawks
+├── wildfire.py         # Bounded dry-spell wildfires & fertile ash succession
+├── salmon.py           # Seasonal spring & autumn river spawning runs
 ├── habitat.py          # Walkable land routing, island IDs, strait links & freshwater
 ├── weather.py          # Deterministic day/night, 4-season cycle & weather states
 ├── rainwater.py        # Lowland rain basins, seepage & drying
@@ -204,7 +209,7 @@ biome_sim/
 └── render/             # ModernGL shaders, instanced models, camera & HUD overlays
 ```
 
-Run the test suite (104 tests covering deterministic replay, 3D boids, heritable genetics, hawks, wolves, warren sentinels, atmospherics, multi-island dispersal, soundscape, CLI chronicles, and scenarios):
+Run the test suite (115 tests covering deterministic replay, 3D boids, heritable genetics, hawks, wolves, warren sentinels, ice straits, wildfires, salmon runs, founding clans, atmospherics, soundscape, CLI chronicles, and scenarios):
 
 ```bash
 .venv/bin/python -m pip install -r requirements-dev.txt
