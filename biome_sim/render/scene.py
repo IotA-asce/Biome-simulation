@@ -46,7 +46,13 @@ from biome_sim.render.models import (
 )
 from biome_sim.terrain.terrain import Terrain
 from biome_sim.vegetation.vegetation import VegetationField
-from biome_sim.weather import DAY_CYCLE_SECONDS, SEASON_LENGTH, Weather, daylight
+from biome_sim.weather import (
+    DAY_CYCLE_SECONDS,
+    SEASON_LENGTH,
+    Weather,
+    daylight,
+    lightning_intensity,
+)
 
 
 class Batch:
@@ -286,12 +292,15 @@ class Scene:
         self.sky["submerged"].value = frame.cam_pos[1] < -0.25
         season_phase = tau * time / SEASON_LENGTH
         frost = max(0.0, -sin(season_phase) - 0.58) / 0.42
+        flash = lightning_intensity(time, weather.rain)
         self.sky["frost"].value = frost
+        self.sky["lightning"].value = flash
         cover = max(0.0, min(1.0, (sin(season_phase - 0.27) + 0.87) / 0.82))
         self.leaf_cover = cover * cover * (3 - 2 * cover)
         self.program["leaf_cover"].value = max(self.leaf_cover, 0.06)
         self.program["autumn"].value = max(0.0, -cos(season_phase - 0.15)) ** 2.3
         self.program["frost"].value = frost
+        self.program["lightning"].value = flash
         self.program["daylight_level"].value = sun_level
         self.program["wind"].value = wind
         self.program["soil_shift"].value = weather.moisture_delta

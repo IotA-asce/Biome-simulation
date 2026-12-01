@@ -1,7 +1,7 @@
 """Deterministic character identities, geographic landmarks, and emergent story chronicles."""
 from __future__ import annotations
 
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 from dataclasses import dataclass
 from enum import StrEnum
 from math import hypot
@@ -463,4 +463,79 @@ def format_family_tree(sim: LifeSimulation, seed: int) -> str:
     lines.append(
         f"Summary: {len(members)} living · {total_births} total clan births · {islands} {'island' if islands == 1 else 'islands'} settled"
     )
+    return "\n".join(lines)
+
+
+def format_markdown_chronicle(sim: LifeSimulation, seed: int) -> str:
+    season = season_at(sim.time)
+    pop = Counter(a.species.value for a in sim.animals.values())
+    ripe_carrots = sum(1 for p in sim.plants.values() if p.stage.value == "ripe")
+    hawks = len(sim.hawks.hawks) if sim.hawks is not None else 0
+    bees = len(sim.pollination.workers)
+    frogs = sim.wetlands.living
+    fish = sum(len(s.fish) for s in sim.aquatic.schools) if sim.aquatic is not None else 0
+    birds = sum(len(c.birds) for c in sim.coastal.colonies) if sim.coastal is not None else 0
+    migs = sim.coastal.migrations if sim.coastal is not None else 0
+    total_births = sum(sim.stats.births.values())
+    total_deaths = sum(sim.stats.deaths.values())
+    max_gen = max((a.generation for a in sim.animals.values()), default=1)
+    active_clans = len({a.lineage_id for a in sim.animals.values()})
+
+    lines = [
+        f"# Island Chronicle · Seed {seed & 0xFFFFFFFF} ({sim.time:.1f}s · {season})",
+        "",
+        "## Ecological Snapshot",
+        "",
+        "| Metric | Value |",
+        "| --- | --- |",
+        f"| Rabbits / Foxes / Wolves | {pop['rabbit']} / {pop['fox']} / {pop['wolf']} |",
+        f"| Hawks / Bees / Frogs | {hawks} / {bees} / {frogs} |",
+        f"| Coastal Fish / Birds (Migrations) | {fish} / {birds} ({migs}) |",
+        f"| Ripe Carrots / Berries | {ripe_carrots} / {sim.berries.total_ripe} |",
+        f"| Births / Deaths / Crossings | {total_births} / {total_deaths} / {sim.stats.island_crossings} |",
+        f"| Active Clans / Max Generation | {active_clans} / {max_gen} |",
+        "",
+        "## Named Landmarks",
+        "",
+    ]
+    if sim.landmarks.landmarks:
+        lines.extend(
+            [
+                "| Landmark | Feature | Coordinates |",
+                "| --- | --- | --- |",
+            ]
+        )
+        for lm in sim.landmarks.landmarks:
+            lines.append(f"| {lm.name} | {lm.kind} | ({lm.x:.1f}, {lm.z:.1f}) |")
+    else:
+        lines.append("No named topographic landmarks recorded.")
+
+    lines.extend(
+        [
+            "",
+            "## Protagonist Saga",
+            "",
+            "```text",
+            format_story_saga(sim, seed),
+            "```",
+            "",
+            "## Dominant Clan Lineage",
+            "",
+            "```text",
+            format_family_tree(sim, seed),
+            "```",
+            "",
+            "## Top Dramatic Moments",
+            "",
+        ]
+    )
+    highlights = sorted(sim.story.events, key=lambda e: (-e.drama, -e.tick))[:12]
+    if highlights:
+        for ev in highlights:
+            lines.append(
+                f"- **[{int(ev.time)}s · {ev.season}]** {ev.summary} *({ev.location})*"
+            )
+    else:
+        lines.append("- No dramatic story events recorded yet.")
+    lines.append("")
     return "\n".join(lines)

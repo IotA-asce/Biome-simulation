@@ -77,6 +77,7 @@ uniform float sun_power;
 uniform float daylight_level;
 uniform float soil_shift;
 uniform float rain_strength;
+uniform float lightning;
 uniform float autumn;
 uniform float frost;
 uniform float foliage;
@@ -294,6 +295,7 @@ void main() {
     vec3 lit = material * light * sun_tint;
     lit += material * vec3(.09,.14,.22) * (1.0-sun_power);
     lit *= .66 + .34 * sqrt(daylight_level);
+    lit += material * vec3(.42,.52,.68) * lightning * (0.35 + 0.65 * max(0.0, n.y));
     if (object_id > 0 && object_id == selected_id) {
         float edge = pow(1.0 - max(0.0, dot(n, normalize(eye-world))), 2.5);
         lit += vec3(.34,.23,.08) * edge;
@@ -338,6 +340,7 @@ uniform float daylight_level;
 uniform float cloud_time;
 uniform float rain_strength;
 uniform float frost;
+uniform float lightning;
 uniform bool submerged;
 out vec4 frag;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -394,6 +397,7 @@ void main() {
         cloud_color = mix(cloud_color,vec3(.39,.45,.49),rain_strength*.76);
         cloud_color += vec3(.32,.15,.06)*pow(sun,6.0)*dusk;
         atmosphere = mix(atmosphere,cloud_color, thickness*smoothstep(.01,.21,ray.y)*.87);
+        atmosphere += vec3(.58,.72,.96) * lightning * (0.18 + 0.55 * thickness) * smoothstep(.01, .25, ray.y);
     }
     frag = vec4(atmosphere,1.0);
 }

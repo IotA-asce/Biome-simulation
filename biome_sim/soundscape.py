@@ -12,7 +12,7 @@ from biome_sim.core.prng import Mulberry32
 from biome_sim.habitat import Cell
 from biome_sim.life import Action, LifeSimulation, Species
 from biome_sim.raptors import RaptorFlight
-from biome_sim.weather import daylight
+from biome_sim.weather import daylight, lightning_intensity
 
 
 def pcm(sound: str, rate: int, channels: int) -> bytes:
@@ -27,6 +27,7 @@ def pcm(sound: str, rate: int, channels: int) -> bytes:
         "hawk": 0.68,
         "wolf": 1.25,
         "seabird": 0.42,
+        "thunder": 2.2,
     }
     seed = {
         "wind": 201,
@@ -39,13 +40,14 @@ def pcm(sound: str, rate: int, channels: int) -> bytes:
         "hawk": 619,
         "wolf": 887,
         "seabird": 521,
+        "thunder": 773,
     }[sound]
     rng = Mulberry32(seed)
     samples: list[float] = []
     slow = fast = 0.0
     fade = (
         0
-        if sound in ("footstep", "frog", "thump", "hawk", "wolf", "seabird")
+        if sound in ("footstep", "frog", "thump", "hawk", "wolf", "seabird", "thunder")
         else round(0.16 * rate)
     )
     length = round(durations[sound] * rate)
@@ -115,6 +117,15 @@ def pcm(sound: str, rate: int, channels: int) -> bytes:
                 env = min(1.0, note * 42.0) * max(0.0, min(1.0, (0.19 - note) * 14.0))
                 freq = 1760.0 + 360.0 * sin(3.14159 * note / 0.19)
                 value = (0.31 * sin(tau * freq * note) + 0.11 * sin(tau * freq * 2.0 * note)) * env
+        elif sound == "thunder":
+            crack = exp(-t * 14.0) * 0.42 * fast
+            rumble = (
+                0.36 * slow
+                + 0.22 * sin(tau * 52.0 * t + 0.4 * sin(tau * 4.5 * t))
+                + 0.12 * sin(tau * 69.0 * t)
+            ) * (0.78 + 0.22 * sin(tau * 3.1 * t))
+            env = min(1.0, t * 24.0) * max(0.0, min(1.0, (2.2 - t) * 2.8)) * exp(-t * 1.45)
+            value = (crack + rumble) * env
         else:
             value = (0.42 * fast + 0.26 * sin(tau * 96 * t)) * exp(-t * 35)
             value *= min(1.0, t * 480) * max(0.0, min(1.0, (0.16 - t) * 55))
@@ -147,7 +158,7 @@ class Soundscape:
             rate, sample_format, channels = pygame.mixer.get_init()
             if sample_format != -16:
                 return
-            one_shots = ("footstep", "frog", "thump", "hawk", "wolf", "seabird")
+            one_shots = ("footstep", "frog", "thump", "hawk", "wolf", "seabird", "thunder")
             for label in ("wind", "rain", "hive", "river", *one_shots):
                 self.sounds[label] = pygame.mixer.Sound(
                     buffer=pcm(label, rate, channels)
@@ -356,3 +367,5 @@ class Soundscape:
                 wolf_gain, 1.0 - hypot(wx - eye[0], wy - eye[1], wz - eye[2]) / 48.0
             )
         self._play_cooldown_cue("wolf", sim.time, 14.0, 0.22 * wolf_gain)
+        if lightning_intensity(sim.time, sim.weather.rain) > 0.45:
+            self._play_cooldown_cue("thunder", sim.time, 12.0, 0.28)

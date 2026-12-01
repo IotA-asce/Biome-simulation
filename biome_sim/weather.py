@@ -16,6 +16,21 @@ def daylight(time: float) -> float:
     return 0.48 + 0.48 * sin(time / DAY_CYCLE_SECONDS * tau + 1.0)
 
 
+def lightning_intensity(time: float, rain: float) -> float:
+    if rain < 0.72:
+        return 0.0
+    slot = int(time // 21.0)
+    off = 3.0 + (((slot * 1103515245 + 12345) & 0xFF) / 255.0) * 14.0
+    dt = (time % 21.0) - off
+    if dt < -0.25 or dt > 0.65:
+        return 0.0
+    env = max(
+        exp(-((dt - 0.0) / 0.09) ** 2),
+        0.65 * exp(-((dt - 0.24) / 0.11) ** 2),
+    )
+    return min(1.0, (rain - 0.72) / 0.20) * env
+
+
 class Season(StrEnum):
     SPRING = "Spring"
     SUMMER = "Summer"
