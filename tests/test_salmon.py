@@ -35,9 +35,10 @@ def test_predator_catch_and_salmon_rendering() -> None:
     # Moving to a salmon position allows try_catch_near to catch one
     target = sim.salmon.position_of(sim.salmon.fish[0])
     before = len(sim.salmon.fish)
+    caught_before = sim.salmon.caught
     assert sim.salmon.try_catch_near(target[0], target[1], max_dist=3.0)
     assert len(sim.salmon.fish) == before - 1
-    assert sim.salmon.caught == 1
+    assert sim.salmon.caught == caught_before + 1
 
     # Life geometry includes salmon body + cone when active vs inactive
     active_parts = life_geometry(sim, terrain, 0.0, underwater=False)
@@ -46,4 +47,4 @@ def test_predator_catch_and_salmon_rendering() -> None:
     quiet_parts = life_geometry(sim, terrain, 0.0, underwater=False)
     assert len(active_parts["body"]) > len(quiet_parts["body"])
     summary = report(sim, 2026)
-    assert summary["salmon"]["caught"] == 1
+    assert summary["salmon"]["caught"] == caught_before + 1

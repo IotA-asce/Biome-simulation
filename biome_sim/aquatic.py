@@ -114,15 +114,26 @@ class AquaticLife:
 
     def _spawn(self, school: School, age: float = 0.0) -> None:
         x, y, z = school.anchor
-        angle = self._random(0, 6.28318)
-        dist = self._random(1.4, 4.6)
-        dx, dz = cos(angle), sin(angle)
-        px, pz = x + dx * dist, z + dz * dist
-        floor = self.terrain.surface_height(px, pz)
-        if floor >= -1.65:
-            px, pz, floor = x, z, self.terrain.surface_height(x, z)
-        height = max(floor + 0.55, min(-0.42, y + self._random(-0.85, 0.85)))
-        heading = angle + self._random(0.9, 1.8)
+        px, pz, floor = x, z, self.terrain.surface_height(x, z)
+        height = max(floor + 0.55, min(-0.42, y))
+        heading = self._random(0.0, 6.28318)
+        best_clear = -1.0
+        for _ in range(8):
+            angle = self._random(0, 6.28318)
+            dist = self._random(1.4, 4.6)
+            cx, cz = x + cos(angle) * dist, z + sin(angle) * dist
+            cfloor = self.terrain.surface_height(cx, cz)
+            if cfloor >= -1.65:
+                continue
+            ch = max(cfloor + 0.55, min(-0.42, y + self._random(-0.85, 0.85)))
+            clear = min(
+                (hypot(cx - f.x, ch - f.y, cz - f.z) for f in school.fish),
+                default=99.0,
+            )
+            if clear > best_clear:
+                best_clear = clear
+                px, pz, floor, height = cx, cz, cfloor, ch
+                heading = angle + self._random(0.9, 1.8)
         vx, vz = cos(heading) * CRUISE_SPEED, sin(heading) * CRUISE_SPEED
         vy = self._random(-0.22, 0.22)
         school.fish.append(
@@ -222,6 +233,7 @@ class AquaticLife:
             coh_x = coh_y = coh_z = 0.0
             n_align = 0
             n_coh = 0
+            min_nbr = PERCEPTION_RADIUS
 
             cx_cell = int(fish.x // PERCEPTION_RADIUS)
             cz_cell = int(fish.z // PERCEPTION_RADIUS)
@@ -237,14 +249,16 @@ class AquaticLife:
                         dist = hypot(dx, dy, dz)
                         if dist < 1e-5 or dist > PERCEPTION_RADIUS:
                             continue
+                        min_nbr = min(min_nbr, dist)
                         fwd_dot = (dx * fx_dir + dy * fy_dir + dz * fz_dir) / dist
                         if fwd_dot < -0.35 and dist > SEPARATION_RADIUS:
                             continue
                         if dist < SEPARATION_RADIUS:
                             repulse = ((SEPARATION_RADIUS - dist) / SEPARATION_RADIUS) / dist
-                            sep_x -= dx * repulse * 1.45
-                            sep_y -= dy * repulse * 1.15
-                            sep_z -= dz * repulse * 1.45
+                            close_boost = 3.2 if dist < 1.05 else 1.0
+                            sep_x -= dx * repulse * 1.45 * close_boost
+                            sep_y -= dy * repulse * 1.15 * close_boost
+                            sep_z -= dz * repulse * 1.45 * close_boost
                         ali_x += ovx
                         ali_y += ovy
                         ali_z += ovz
@@ -320,7 +334,7 @@ class AquaticLife:
             elif fish.y > -0.60:
                 steer_y -= (fish.y + 0.60) * 4.2
 
-            max_accel = (8.8 if scattered else 4.9) * dt
+            max_accel = (9.5 if scattered or min_nbr < 1.0 else 4.9) * dt
             steer_mag = hypot(steer_x, steer_y, steer_z)
             if steer_mag > 1e-6:
                 step_scale = min(1.0, max_accel / steer_mag) if steer_mag * dt > max_accel else dt
@@ -349,7 +363,7 @@ class AquaticLife:
             nz = max(-half, min(half, fish.z + dt * fish.vz))
             floor = self.terrain.surface_height(nx, nz)
             if floor >= -1.45:
-                rx, _, rz = _norm3(ax - fish.x, 0.0, az - fish.z)
+                rx, _, rz = _norm3(ax - fish.x + sep_x * 1.8, 0.0, az - fish.z + sep_z * 1.8)
                 nx_v, ny_v, nz_v = _norm3(rx * CRUISE_SPEED, fish.vy * 0.25, rz * CRUISE_SPEED)
                 fish.vx, fish.vy, fish.vz = (
                     nx_v * CRUISE_SPEED,

@@ -23,7 +23,7 @@ class Ground:
     def fertile(self) -> bool:
         return (
             1.0 <= self.elevation <= 24.0
-            and self.slope <= 0.52
+            and self.slope <= 0.48
             and self.moisture >= 0.34
         )
 
@@ -47,7 +47,8 @@ class Habitat:
     @classmethod
     def from_terrain(cls, terrain: Terrain) -> Habitat:
         params = terrain.params
-        divisions = max(1, ceil(params.size / 2.2))
+        cell_target = 2.6 if params.size > 260.0 else 2.2
+        divisions = max(1, ceil(params.size / cell_target))
         step = params.size / divisions
         origin = -params.size / 2
 
@@ -108,7 +109,7 @@ class Habitat:
                 neighbor = ground.get(other)
                 if (
                     neighbor is None
-                    or abs(neighbor.elevation - soil.elevation) > step * 1.1
+                    or abs(neighbor.elevation - soil.elevation) > step * 1.15
                 ):
                     continue
                 nx, nz = position(other)

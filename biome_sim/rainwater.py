@@ -42,17 +42,17 @@ class RainPools:
         candidates: list[tuple[float, Cell, float]] = []
         for (col, row), ground in habitat.land.items():
             if not (
-                2 < ground.elevation < 18
-                and ground.slope < 0.20
+                2 < ground.elevation < 22
+                and ground.slope < 0.24
                 and len(ground.neighbors) == 4
             ):
                 continue
-            if any((col - c) ** 2 + (row - r) ** 2 < 25 for c, r in habitat.freshwater):
+            if any((col - c) ** 2 + (row - r) ** 2 < 9 for c, r in habitat.freshwater):
                 continue
             x, z = habitat.position((col, row))
             center = terrain.surface_height(x, z)
             rim = min(terrain.surface_height(x + dx, z + dz) for dx, dz in RING)
-            if rim - center > 0.13:
+            if rim - center > 0.11:
                 candidates.append((rim - center, (col, row), center))
 
         for depth, (col, row), floor in sorted(candidates, reverse=True):

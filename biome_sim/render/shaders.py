@@ -153,39 +153,47 @@ void main() {
     }
     vec3 n = normalize(normal);
     float distance_to_eye = length(world - eye);
-    float fog = 1.0 - exp(-max(0.0, distance_to_eye - 40.0) * 0.0046);
+    float fog = 1.0 - exp(-max(0.0, distance_to_eye - 85.0) * 0.0022);
     vec3 material = color;
     if (mode == 1) {
         vec2 p = world.xz;
-        float broad = noise(p * .096);
+        float broad = noise(p * .068);
         float grass = detail_noise(p * .82);
         float grains = detail_noise(p * 4.3);
-        float steepness = 1.0 - max(0.0,n.y);
-        float stone_mix = max(smoothstep(13.1, 24.2, world.y),
-                              smoothstep(.09, .49, steepness + .11*(broad-.5)));
-        vec3 fertile = mix(vec3(.15,.255,.105), vec3(.39,.49,.225), broad);
-        fertile *= .88 + .22*grass + .075*grains;
-        fertile = mix(fertile, fertile * vec3(1.26,1.035,.67), autumn*.68);
-        vec3 soil = mix(vec3(.25,.22,.14),vec3(.40,.36,.24), grass);
-        float bare = smoothstep(.52,.79, grass * .45 + broad * .55);
-        vec3 low = mix(fertile,soil,bare*.66);
-        float seams = detail_noise(vec2(p.x*.46 + p.y*.065, world.y*1.3 + p.y*.28));
-        vec3 rock = mix(vec3(.29,.28,.245),vec3(.53,.505,.395), broad);
-        rock *= .87 + .20*seams + .08*grains;
+        float steepness = 1.0 - max(0.0, n.y);
+        float stone_mix = max(smoothstep(19.5, 29.0, world.y),
+                              smoothstep(.12, .42, steepness + .09 * (broad - .5)));
+        vec3 lush_plain = mix(vec3(.14, .265, .105), vec3(.34, .47, .20), broad);
+        vec3 highland_meadow = mix(vec3(.24, .34, .165), vec3(.41, .45, .24), broad);
+        vec3 fertile = mix(lush_plain, highland_meadow, smoothstep(7.5, 16.5, world.y));
+        fertile *= .88 + .22 * grass + .075 * grains;
+        fertile = mix(fertile, fertile * vec3(1.26, 1.035, .67), autumn * .68);
+        vec3 soil = mix(vec3(.25, .22, .14), vec3(.40, .36, .24), grass);
+        float bare = smoothstep(.52, .79, grass * .45 + broad * .55);
+        vec3 low = mix(fertile, soil, bare * .62);
+        float seams = detail_noise(vec2(p.x * .42 + p.y * .06, world.y * 1.1 + p.y * .25));
+        float strata = .86 + .14 * sin(world.y * 1.9 + seams * 2.4);
+        vec3 sed_rock = mix(vec3(.30, .27, .22), vec3(.52, .46, .35), broad) * strata;
+        vec3 granite = mix(vec3(.36, .36, .37), vec3(.56, .55, .53), broad);
+        vec3 rock = mix(sed_rock, granite, smoothstep(16.0, 25.0, world.y));
+        rock *= .86 + .20 * seams + .08 * grains;
         material = mix(low, rock, stone_mix);
-        float beach = 1.0-smoothstep(.42,2.40,world.y+.46*(broad-.5)+.26*(grass-.5));
-        vec3 sand = mix(vec3(.34,.29,.20),vec3(.68,.60,.39),.73+.20*grass);
-        sand *= .87 + grains*.22;
-        material = mix(material,sand,beach*(1.0-.59*stone_mix));
-        vec3 seabed = mix(vec3(.052,.155,.165),vec3(.15,.29,.27), broad);
+        float beach = 1.0 - smoothstep(.38, 2.25, world.y + .42 * (broad - .5) + .24 * (grass - .5));
+        vec3 sand = mix(vec3(.34, .29, .20), vec3(.68, .60, .39), .73 + .20 * grass);
+        sand *= .87 + grains * .22;
+        material = mix(material, sand, beach * (1.0 - .62 * stone_mix));
+        vec3 seabed = mix(vec3(.052, .155, .165), vec3(.15, .29, .27), broad);
         material = mix(seabed, material, smoothstep(-7.2, .18, world.y));
-        float frozen = frost * smoothstep(7.0,19.0,world.y+3.6*(broad-.5));
-        frozen *= smoothstep(.54,.83,n.y) * (.58+.34*grass);
-        material = mix(material,vec3(.66,.71,.67),frozen*.82);
+        float alpine_snow = smoothstep(24.5, 31.0, world.y + 2.8 * (broad - .5))
+                          * smoothstep(.50, .78, n.y);
+        float winter_snow = frost * smoothstep(4.5, 16.0, world.y + 3.0 * (broad - .5))
+                          * smoothstep(.50, .82, n.y) * (.58 + .34 * grass);
+        float snow_cover = max(alpine_snow * .88, winter_snow * .82);
+        material = mix(material, vec3(.84, .89, .94), snow_cover);
         float wetness = max(0.0, soil_shift) * smoothstep(.2, 2.5, world.y);
         float dryness = max(0.0, -soil_shift) * smoothstep(.3, 2.2, world.y);
-        material = mix(material, material * vec3(.62,.76,.81), wetness * 3.4);
-        material = mix(material, material * vec3(1.18,.96,.68), dryness * 3.2);
+        material = mix(material, material * vec3(.62, .76, .81), wetness * 3.4);
+        material = mix(material, material * vec3(1.18, .96, .68), dryness * 3.2);
     } else if (mode == 5) {
         vec2 bark = vec2(atan(local_position.x,local_position.z)*4.8,world.y*.67);
         float ridges = detail_noise(bark);
@@ -226,7 +234,7 @@ void main() {
         ocean = mix(ocean * (.40 + sun_power*.60), haze, .26*fresnel);
         ocean += vec3(.90,.66,.39) * shimmer * .52 * sun_power;
         ocean = mix(ocean, vec3(.74,.86,.71), foam * .58 * sun_power);
-        float horizon = max(fog*.75, smoothstep(150.0, 535.0, distance_to_eye));
+        float horizon = max(fog*.75, smoothstep(240.0, 780.0, distance_to_eye));
         frag = vec4(mix(ocean,haze,horizon), underwater ? 0.34 : 1.0);
         return;
     }

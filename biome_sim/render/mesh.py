@@ -215,12 +215,17 @@ def wing_mesh(side: int) -> tuple[array, array]:
 
 def river_mesh(terrain: Terrain) -> tuple[array, array]:
     vertices, indices = array("f"), array("I")
+    thresh = max(1, terrain.params.river_threshold)
+    sea_top = terrain.sea_level_y + 0.03
     for first, second, flow in terrain.river_edges:
         x, _, z = terrain.vertices_flat[first]
         nx, _, nz = terrain.vertices_flat[second]
         dx, dz = nx - x, nz - z
-        width = min(0.48, 0.14 + flow / terrain.params.river_threshold * 0.058)
-        offset_x, offset_z = dz * width / hypot(dx, dz), -dx * width / hypot(dx, dz)
+        span = hypot(dx, dz)
+        if span < 1e-6:
+            continue
+        width = min(1.35, 0.34 + (flow / thresh) * 0.18)
+        offset_x, offset_z = dz * width / span, -dx * width / span
         start = len(vertices) // 6
         for px, pz in (
             (x - offset_x, z - offset_z),
@@ -228,6 +233,7 @@ def river_mesh(terrain: Terrain) -> tuple[array, array]:
             (nx + offset_x, nz + offset_z),
             (nx - offset_x, nz - offset_z),
         ):
-            vertices.extend((px, terrain.surface_height(px, pz) + 0.04, pz, 0, 1, 0))
+            y = max(sea_top, terrain.surface_height(px, pz) + 0.08)
+            vertices.extend((px, y, pz, 0, 1, 0))
         indices.extend((start, start + 1, start + 2, start, start + 2, start + 3))
     return vertices, indices

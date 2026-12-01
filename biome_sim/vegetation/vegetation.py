@@ -27,18 +27,20 @@ class VegKind:
 @dataclass(frozen=True)
 class VegetationParams:
     # Upper bounds; actual counts depend on density fields.
-    trees_max: int = 5500
-    bushes_max: int = 7000
-    kelp_max: int = 4500
+    trees_max: int = 9500
+    bushes_max: int = 11000
+    kelp_max: int = 6000
 
     # Placement thresholds.
-    tree_slope_max: float = 0.55
-    bush_slope_max: float = 0.70
+    tree_slope_max: float = 0.44
+    bush_slope_max: float = 0.56
     kelp_slope_max: float = 0.65
 
     # Height thresholds (in world y units).
     tree_min_y: float = 1.3
+    tree_max_y: float = 24.5
     bush_min_y: float = 0.35
+    bush_max_y: float = 21.0
 
     # Underwater depth range for kelp.
     kelp_min_depth: float = 1.4
@@ -162,10 +164,9 @@ class VegetationField:
                     # LAND
                     if (
                         trees < p.trees_max
-                        and y >= p.tree_min_y
+                        and p.tree_min_y <= y <= p.tree_max_y
                         and slope <= p.tree_slope_max
-                        and above >= 0.06
-                        and above <= 0.78
+                        and above >= 0.04
                     ):
                         # Sparse on beaches, denser in fertile areas.
                         prob = fert * 0.18
@@ -186,9 +187,8 @@ class VegetationField:
 
                     if (
                         bushes < p.bushes_max
-                        and y >= p.bush_min_y
+                        and p.bush_min_y <= y <= p.bush_max_y
                         and slope <= p.bush_slope_max
-                        and above <= 0.70
                     ):
                         prob = fert * 0.34
                         if rng.random() < prob:
