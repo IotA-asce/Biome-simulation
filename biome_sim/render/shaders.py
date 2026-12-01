@@ -337,6 +337,7 @@ uniform float power;
 uniform float daylight_level;
 uniform float cloud_time;
 uniform float rain_strength;
+uniform float frost;
 uniform bool submerged;
 out vec4 frag;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -357,6 +358,7 @@ void main() {
     float sun = max(0.0,dot(ray,sun_direction));
     float dusk = smoothstep(.13,.35,daylight_level) * (1.0 - smoothstep(.40,.70,daylight_level));
     atmosphere += vec3(.82,.41,.17) * pow(sun,13.0) * (.26 * power + .37 * dusk);
+    atmosphere += vec3(.92,.48,.22) * pow(1.0 - clamp(ray.y, 0.0, 1.0), 4.0) * dusk * (.45 + .55 * pow(sun, 2.0)) * (1.0 - .65 * rain_strength) * .42;
     atmosphere += vec3(1.0,.87,.54) * smoothstep(.999,.99967,sun) * power * (1.0-.90*rain_strength);
     if (ray.y > .01) {
         float night = 1.0 - smoothstep(.08,.25,daylight_level);
@@ -370,6 +372,17 @@ void main() {
             float facing_moon = max(0.0,dot(ray,moon_dir));
             vec3 moon_glow = vec3(.57,.69,.88) * (.06*pow(facing_moon,53.0) + .50*smoothstep(.99924,.99955,facing_moon));
             atmosphere += (vec3(.77,.84,1.0)*star*twinkle + moon_glow)*night*smoothstep(.01,.20,ray.y);
+            if (frost > .15) {
+                vec2 ap = ray.xz / (ray.y + .18);
+                float w1 = sin(ap.x * 1.45 + cloud_time * .22 + layered_noise(ap * .80 + vec2(cloud_time * .06, 0.0)) * 3.2);
+                float w2 = cos(ap.x * 1.05 - cloud_time * .16 + layered_noise(ap * 1.15 - vec2(0.0, cloud_time * .05)) * 2.6);
+                float c1 = exp(-pow(ap.y * .90 - .55 - .35 * w1, 2.0) * 5.2);
+                float c2 = exp(-pow(ap.y * .75 + .45 - .30 * w2, 2.0) * 6.5) * .65;
+                float rays = .62 + .38 * layered_noise(vec2(ap.x * 5.5 + cloud_time * .18, ray.y * 3.5));
+                float band = smoothstep(.06, .26, ray.y) * (1.0 - smoothstep(.55, .88, ray.y));
+                vec3 aur_col = mix(vec3(.14, .86, .54), mix(vec3(.16, .72, .82), vec3(.46, .26, .78), smoothstep(.24, .58, ray.y)), smoothstep(.10, .38, ray.y));
+                atmosphere += aur_col * (c1 + c2) * rays * band * night * frost * (1.0 - .85 * rain_strength) * .62;
+            }
         }
         vec2 plane = ray.xz / (ray.y + .27);
         vec2 drifting = plane * 2.5 + vec2(cloud_time*.026, -cloud_time*.015);

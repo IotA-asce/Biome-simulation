@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pygame
 
 from biome_sim.life import Action, Animal, LifeSimulation
-from biome_sim.story import EventKind
+from biome_sim.story import EventKind, StoryEvent
 
 if TYPE_CHECKING:
     from biome_sim.director import StoryDirector
@@ -93,16 +93,15 @@ def _fit_text(font: pygame.font.Font, text: str, max_width: int) -> str:
     return (text[:lo].rstrip() + ellipsis) if lo > 0 else ellipsis
 
 
-def draw_story_feed(
-    screen: pygame.Surface,
+def story_feed_layout(
+    screen_size: tuple[int, int],
     font: pygame.font.Font,
     sim: LifeSimulation,
     toolbar_top: int,
     *,
-    active_actor_id: int | None = None,
     max_events: int = 5,
-) -> pygame.Rect | None:
-    screen_w, _ = screen.get_size()
+) -> tuple[pygame.Rect, list[tuple[pygame.Rect, StoryEvent]]] | None:
+    screen_w, _ = screen_size
     if toolbar_top < 110 or screen_w < 320:
         return None
     card_w = min(470, screen_w - 24)
@@ -113,21 +112,72 @@ def draw_story_feed(
     card_h = 20 + (1 + row_count) * line_h
     top = max(12, toolbar_top - 10 - card_h)
     rect = pygame.Rect(12, top, card_w, card_h)
+    rows = [
+        (
+            pygame.Rect(16, top + 7 + (idx + 1) * line_h, card_w - 8, line_h),
+            ev,
+        )
+        for idx, ev in enumerate(events)
+    ]
+    return rect, rows
+
+
+def story_feed_event_at(
+    screen_size: tuple[int, int],
+    font: pygame.font.Font,
+    sim: LifeSimulation,
+    toolbar_top: int,
+    point: tuple[int, int],
+    *,
+    max_events: int = 5,
+) -> StoryEvent | None:
+    layout = story_feed_layout(
+        screen_size, font, sim, toolbar_top, max_events=max_events
+    )
+    if layout is None:
+        return None
+    _, rows = layout
+    return next((ev for r, ev in rows if r.collidepoint(point)), None)
+
+
+def draw_story_feed(
+    screen: pygame.Surface,
+    font: pygame.font.Font,
+    sim: LifeSimulation,
+    toolbar_top: int,
+    *,
+    active_actor_id: int | None = None,
+    max_events: int = 5,
+) -> pygame.Rect | None:
+    layout = story_feed_layout(
+        screen.get_size(), font, sim, toolbar_top, max_events=max_events
+    )
+    if layout is None:
+        return None
+    rect, rows = layout
+    card_w = rect.width
+    line_h = font.get_linesize() + 3
 
     panel = pygame.Surface((rect.width, rect.height), pygame.SRCALPHA)
     pygame.draw.rect(panel, (13, 21, 24, 224), panel.get_rect(), border_radius=7)
     pygame.draw.rect(panel, (62, 86, 84, 230), panel.get_rect(), width=1, border_radius=7)
 
-    header = _fit_text(font, "Island Chronicle · Live Feed  (O to hide)", card_w - 22)
+    header = _fit_text(font, "Island Chronicle · Live Feed  (click row / O)", card_w - 22)
     panel.blit(font.render(header, True, (238, 214, 152)), (11, 8))
 
-    if not events:
+    if not rows:
         panel.blit(
             font.render("Observing early wildlife across the island...", True, (176, 194, 190)),
             (11, 8 + line_h),
         )
     else:
-        for idx, ev in enumerate(events):
+        mouse = pygame.mouse.get_pos()
+        for idx, (row_rect, ev) in enumerate(rows):
+            if row_rect.collidepoint(mouse):
+                local_row = pygame.Rect(
+                    4, 7 + (idx + 1) * line_h, card_w - 8, line_h
+                )
+                pygame.draw.rect(panel, (34, 58, 62, 185), local_row, border_radius=4)
             highlighted = active_actor_id is not None and (
                 ev.actor_id == active_actor_id or ev.partner_id == active_actor_id
             )

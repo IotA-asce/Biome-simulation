@@ -31,6 +31,8 @@ GUIDE = (
     ("1 / 2 / 3", "Set 1× / 4× / 12× speed"),
     ("F / B / J / K / L", "Follow / hives / dive / birds / pools"),
     ("T / Y / O", "Story Director / next cast / story feed"),
+    ("Click Chronicle row", "Jump camera to event character"),
+    ("E / F12", "Cinema mode (hide HUD) / save screenshot"),
     ("X / C / Z", "Wolves / hawks / notable lineage"),
     ("M / H / Shift+H", "Map / history / switch chart"),
     ("I / ?", "Show or hide stats / controls"),
