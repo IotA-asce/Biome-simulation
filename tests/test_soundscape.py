@@ -1,9 +1,13 @@
 from array import array
 
+from types import SimpleNamespace
+
 import pygame
 
+from biome_sim.birds import Bird, Colony, Flight
 from biome_sim.habitat import Ground, Habitat
 from biome_sim.life import Action, LifeSimulation, Sex, Species
+from biome_sim.raptors import Hawk, IslandHawks, RaptorFlight
 from biome_sim.soundscape import Soundscape, pcm
 
 
@@ -64,7 +68,38 @@ def test_wildlife_cues_synthesize_cleanly_and_trigger(monkeypatch) -> None:
         sim = LifeSimulation(habitat, 2026, populate=False)
         wolf = sim._add_animal(Species.WOLF, Sex.FEMALE, (0, 0), adult=True)
         wolf.action = Action.HUNT
+        sim.hawks = IslandHawks(None, habitat, 1, populate=False)
+        sim.hawks.hawks.append(
+            Hawk(
+                id=1,
+                position=(2.0, 5.0, 0.0),
+                velocity=(0.0, -3.0, 0.0),
+                hunger=0.5,
+                flight=RaptorFlight.STOOP,
+            )
+        )
+        sim.coastal = SimpleNamespace(
+            colonies=[
+                Colony(
+                    nest=(0.0, 2.0, 0.0),
+                    birds=[
+                        Bird(
+                            id=1,
+                            female=True,
+                            position=(1.5, 1.8, 0.0),
+                            velocity=(0.0, -4.0, 0.0),
+                            age=10.0,
+                            lifespan=100.0,
+                            hunger=0.4,
+                            flight=Flight.DIVE,
+                        )
+                    ],
+                )
+            ]
+        )
         audio.update(sim, (0, 1.0, 0), None, following=False, paused=False, speed=1)
         assert audio.channels["wolf"].get_busy()
+        assert audio.channels["hawk"].get_busy()
+        assert audio.channels["seabird"].get_busy()
     finally:
         pygame.mixer.quit()

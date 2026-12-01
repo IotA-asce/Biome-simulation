@@ -291,10 +291,9 @@ class Soundscape:
     ) -> None:
         if speed > 4 or eye[1] < 0:
             return
-        raptors = getattr(sim, "raptors", None)
-        if raptors is not None:
+        if sim.hawks is not None:
             best = 0.0
-            for hawk in raptors.hawks:
+            for hawk in sim.hawks.hawks:
                 if hawk.flight == RaptorFlight.STOOP:
                     hx, hy, hz = hawk.position
                     best = max(
@@ -302,17 +301,17 @@ class Soundscape:
                     )
             self._play_cooldown_cue("hawk", sim.time, 5.5, 0.24 * best)
 
-        birds = getattr(sim, "birds", None)
-        if birds is not None:
+        if sim.coastal is not None:
             best = 0.0
-            for bird in birds.birds:
-                if bird.flight == Flight.DIVE:
-                    best = max(
-                        best,
-                        1.0
-                        - hypot(bird.x - eye[0], bird.y - eye[1], bird.z - eye[2])
-                        / 38.0,
-                    )
+            for colony in sim.coastal.colonies:
+                for bird in colony.birds:
+                    if bird.flight == Flight.DIVE:
+                        bx, by, bz = bird.position
+                        best = max(
+                            best,
+                            1.0
+                            - hypot(bx - eye[0], by - eye[1], bz - eye[2]) / 38.0,
+                        )
             self._play_cooldown_cue("seabird", sim.time, 4.5, 0.19 * best)
 
         light = daylight(sim.time)
