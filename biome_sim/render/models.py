@@ -210,6 +210,14 @@ def animal_parts(
         chase = max(0.0, pose.gait)
         y0 += 0.065 * size * chase * sin(2 * pi * pose.distance / (1.02 * size)) ** 2
     body, back = animal.coat_color
+    frost = max(0.0, -sin(tau * time / SEASON_LENGTH) - 0.58) / 0.42
+    if frost > 0.25:
+        molt = (0.24 if rabbit else 0.14 if not wolf else 0.08) * frost
+        body = tuple(ch + (0.90 - ch) * molt for ch in body)
+        back = tuple(ch + (0.93 - ch) * molt for ch in back)
+    youth = max(0.0, 1.0 - animal.age / RULES[animal.species].adult_age)
+    juv_head = 1.0 + 0.16 * youth
+    juv_ear = 1.0 + 0.20 * youth
     cream = (0.91, 0.85, 0.69)
     dark = (0.088, 0.063, 0.055)
     tint = 0.95 + 0.10 * (animal.id % 5) / 4
@@ -245,13 +253,14 @@ def animal_parts(
         length: float,
         color: Vec3,
         p: float = 0.0,
+        yaw_offset: float = 0.0,
     ) -> None:
         parts.setdefault(shape, []).append(
             Instance(
                 world(x, y, z),
                 (size * w, size * h, size * length),
                 color,
-                pose.yaw,
+                pose.yaw + yaw_offset,
                 pitch + p,
                 animal.id,
                 roll=roll,
@@ -287,8 +296,8 @@ def animal_parts(
         part("body", 0, 0.54, -0.64, 0.18, 0.17, 0.17, cream)
         head_y = 0.46 if grazing else (0.90 if alert and not moving else 0.74 - crouch)
         head_z = 0.64 if grazing else 0.44
-        part("body", 0, head_y, head_z, 0.25, 0.26, 0.28, body)
-        part("body", 0, head_y - 0.10, head_z + 0.16, 0.19, 0.13, 0.17, cream)
+        part("body", 0, head_y, head_z, 0.25 * juv_head, 0.26 * juv_head, 0.28 * juv_head, body)
+        part("body", 0, head_y - 0.10, head_z + 0.16, 0.19 * juv_head, 0.13 * juv_head, 0.17 * juv_head, cream)
         for side in (-1, 1):
             ear_pitch = (
                 -0.42
@@ -300,9 +309,9 @@ def animal_parts(
                 side * 0.12,
                 head_y + 0.14,
                 head_z - 0.07,
-                0.135,
-                0.42,
-                0.105,
+                0.135 * juv_ear,
+                0.42 * juv_ear,
+                0.105 * juv_ear,
                 body,
                 ear_pitch,
             )
@@ -311,9 +320,9 @@ def animal_parts(
                 side * 0.12,
                 head_y + 0.14,
                 head_z - 0.025,
-                0.078,
-                0.32,
-                0.055,
+                0.078 * juv_ear,
+                0.32 * juv_ear,
+                0.055 * juv_ear,
                 (0.72, 0.41, 0.38),
                 ear_pitch,
             )
@@ -359,21 +368,26 @@ def animal_parts(
         part("body", 0, head_y - 0.085, head_z + 0.282, 0.073, 0.048, 0.052, dark)
         return
 
+    tail_wag = (
+        0.28 * sin(time * 9.0 + animal.id) if animal.action == Action.COURT else 0.0
+    )
     tail_pitch = (0.35 + 0.10 * sin(pose.distance * 3.5 + time * 1.1)) if wolf else (0.18 + 0.14 * sin(pose.distance * 4 + time * 1.3))
     torso_w = (0.31 if wolf else 0.245) * horizontal_swell
     torso_h = 0.33 if wolf else 0.28
     torso_l = 0.66 if wolf else 0.60
     part("mammal_torso", 0, 0.72, -0.02, torso_w, torso_h, torso_l, body)
     part("mammal_torso", 0, 0.76, 0.34, 0.23 if wolf else 0.18, 0.29 if wolf else 0.24, 0.28, back if wolf else cream, 0.18)
-    part("brush_tail", 0, 0.68, -0.58, 0.20 if wolf else 0.19, 0.20 if wolf else 0.19, 0.62 if wolf else 0.68, back, tail_pitch)
+    part("brush_tail", 0, 0.68, -0.58, 0.20 if wolf else 0.19, 0.20 if wolf else 0.19, 0.62 if wolf else 0.68, back, tail_pitch, yaw_offset=tail_wag)
     if not wolf:
-        part("body", 0, 0.68 - 0.56 * sin(tail_pitch), -1.16, 0.125, 0.125, 0.17, cream, tail_pitch)
+        part("body", 0, 0.68 - 0.56 * sin(tail_pitch), -1.16, 0.125, 0.125, 0.17, cream, tail_pitch, yaw_offset=tail_wag)
     howl = (
         wolf
         and not moving
         and not grazing
-        and daylight(time) < 0.48
-        and sin(time * 0.65 + animal.id * 1.7) > 0.35
+        and (
+            animal.action == Action.CALL
+            or (daylight(time) < 0.48 and sin(time * 0.65 + animal.id * 1.7) > 0.35)
+        )
     )
     head_y, head_z = (
         (0.43, 0.68)
@@ -386,15 +400,15 @@ def animal_parts(
     )
     head_pitch = 0.52 if howl else 0.16
     snout_pitch = -0.62 if howl else 0.10
-    part("body", 0, head_y, head_z, 0.23 if wolf else 0.20, 0.22 if wolf else 0.20, 0.28, body, head_pitch)
+    part("body", 0, head_y, head_z, (0.23 if wolf else 0.20) * juv_head, (0.22 if wolf else 0.20) * juv_head, 0.28 * juv_head, body, head_pitch)
     part(
         "snout",
         0,
         head_y + (0.04 if howl else -0.06),
         head_z + (0.20 if howl else 0.24),
-        0.16 if wolf else 0.135,
-        0.14 if wolf else 0.125,
-        0.22 if wolf else 0.24,
+        (0.16 if wolf else 0.135) * juv_head,
+        (0.14 if wolf else 0.125) * juv_head,
+        (0.22 if wolf else 0.24) * juv_head,
         back if wolf else cream,
         snout_pitch,
     )
@@ -414,9 +428,9 @@ def animal_parts(
             side * (0.145 if wolf else 0.135),
             head_y + 0.14,
             head_z - 0.04,
-            0.13 if wolf else 0.14,
-            0.25 if wolf else 0.28,
-            0.10,
+            (0.13 if wolf else 0.14) * juv_ear,
+            (0.25 if wolf else 0.28) * juv_ear,
+            0.10 * juv_ear,
             back,
             -0.14,
         )
@@ -425,9 +439,9 @@ def animal_parts(
             side * (0.145 if wolf else 0.135),
             head_y + 0.145,
             head_z + 0.015,
-            0.072,
-            0.17,
-            0.045,
+            0.072 * juv_ear,
+            0.17 * juv_ear,
+            0.045 * juv_ear,
             (0.72, 0.42, 0.31),
             -0.14,
         )
@@ -769,6 +783,20 @@ def _draw_wildfires(
                     ),
                     (s, s * 0.78, s),
                     (0.26, 0.25, 0.24),
+                )
+            )
+        for e in range(2):
+            rise_e = (time * 2.4 + e * 1.15 + x * 0.6) % 2.8
+            swirl = time * 3.2 + e * 3.1 + rise_e * 1.7
+            parts["body"].append(
+                Instance(
+                    (
+                        x + 0.32 * sin(swirl),
+                        y + 0.55 + rise_e,
+                        z + 0.32 * cos(swirl),
+                    ),
+                    (0.045, 0.045, 0.045),
+                    (0.99, 0.72, 0.20),
                 )
             )
 

@@ -6,7 +6,11 @@ from biome_sim.audit import compare, comparison_table, parse_seeds
 from biome_sim.bookmarks import load
 from biome_sim.replay import advance_to, build_world, format_chronicle, random_seed, report, ticks_at
 from biome_sim.scenario import Scenario
-from biome_sim.story import format_family_tree, format_story_saga
+from biome_sim.story import (
+    format_family_tree,
+    format_markdown_chronicle,
+    format_story_saga,
+)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -52,6 +56,13 @@ def main(argv: list[str] | None = None) -> None:
         help="Print the dominant clan family tree without opening a window.",
     )
     parser.add_argument(
+        "--export-chronicle",
+        metavar="FILE",
+        type=Path,
+        default=None,
+        help="Write a Markdown island chronicle report to FILE without opening a window.",
+    )
+    parser.add_argument(
         "--scenario",
         type=Scenario,
         choices=list(Scenario),
@@ -62,7 +73,7 @@ def main(argv: list[str] | None = None) -> None:
     scenario = args.scenario or Scenario.NATURAL
     view = None
     seed = args.seed
-    target = args.at if args.at is not None else (ticks_at("1800") if (args.chronicle or args.story or args.family) else 0)
+    target = args.at if args.at is not None else (ticks_at("1800") if (args.chronicle or args.story or args.family or args.export_chronicle is not None) else 0)
     if args.open_replay is not None:
         if args.at is not None or args.scenario is not None:
             parser.error("--open-replay already supplies a time and scenario")
@@ -84,11 +95,17 @@ def main(argv: list[str] | None = None) -> None:
         )
         print(json.dumps(result, indent=2) if args.report else comparison_table(result))
         return
-    if args.report or args.chronicle or args.story or args.family:
+    if args.report or args.chronicle or args.story or args.family or args.export_chronicle is not None:
         seed = seed if seed is not None else random_seed()
         _, life = build_world(seed, scenario)
         advance_to(life, target)
-        if args.family:
+        if args.export_chronicle is not None:
+            args.export_chronicle.parent.mkdir(parents=True, exist_ok=True)
+            args.export_chronicle.write_text(
+                format_markdown_chronicle(life, seed), encoding="utf-8"
+            )
+            print(f"Exported chronicle to {args.export_chronicle}")
+        elif args.family:
             print(format_family_tree(life, seed))
         elif args.story:
             print(format_story_saga(life, seed))
