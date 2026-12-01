@@ -1,12 +1,13 @@
 from __future__ import annotations
 
-from math import cos, exp, hypot, sin
+from math import cos, exp, hypot, pi, sin, tau
 
 import moderngl
 import pygame
 
 from biome_sim.birds import Colony
 from biome_sim.bookmarks import Bookmark, View, save
+from biome_sim.director import StoryDirector
 from biome_sim.habitat import Cell, Habitat
 from biome_sim.life import STEP, Animal, LifeSimulation, Species
 from biome_sim.raptors import Hawk
@@ -32,6 +33,7 @@ from biome_sim.render.observer import (
 )
 from biome_sim.render.overview import Overview, map_region, world_position
 from biome_sim.render.scene import Scene
+from biome_sim.render.story_ui import draw_story_banner, draw_story_feed
 from biome_sim.scenario import Scenario
 from biome_sim.soundscape import Soundscape
 from biome_sim.vegetation.vegetation import VegetationField
@@ -150,6 +152,8 @@ def _run(
     tracked_colony: Colony | None = None
     hawk_cursor = wolf_cursor = -1
     tracked_hawk: Hawk | None = None
+    director = StoryDirector()
+    story_feed_visible = True
     if initial_view is not None:
         cam.target, cam.yaw, cam.pitch, cam.distance = (
             initial_view.target,
@@ -211,6 +215,7 @@ def _run(
                     underwater = False
                     overview = None
                     pick = None
+                    director.reset()
                     center()
                     clock.tick()
                     frame_seconds = 0
@@ -227,6 +232,7 @@ def _run(
                     index = ids.index(selected) + 1 if selected in life.animals else 0
                     selected = ids[index % len(ids)]
                 elif key == pygame.K_f:
+                    director.active = False
                     tracked_school = tracked_colony = tracked_hawk = focused_pool = None
                     underwater = False
                     if selected in life.animals:
@@ -244,7 +250,33 @@ def _run(
                             )
                     else:
                         center()
+                elif key == pygame.K_t and life.animals:
+                    active = director.toggle(life)
+                    tracked_school = tracked_colony = tracked_hawk = focused_pool = None
+                    underwater = False
+                    if active:
+                        selected = director.protagonist_id
+                        following = selected is not None
+                        protagonist = life.animals.get(selected) if selected is not None else None
+                        if protagonist is not None:
+                            notice = f"Story Director: {protagonist.name} of {protagonist.clan_name}"
+                            notice_time = 4.0
+                    else:
+                        notice = "Story Director paused"
+                        notice_time = 2.5
+                elif key == pygame.K_y and life.animals:
+                    chosen = director.cycle_protagonist(life)
+                    if chosen is not None:
+                        selected = chosen.id
+                        following, underwater = True, False
+                        tracked_school = tracked_colony = tracked_hawk = focused_pool = None
+                        cam.distance, cam.pitch = 12.0, 0.34
+                        notice = f"Following {chosen.name} of {chosen.clan_name}"
+                        notice_time = 4.0
+                elif key == pygame.K_o:
+                    story_feed_visible = not story_feed_visible
                 elif key == pygame.K_b and life.pollination.hives:
+                    director.active = False
                     tracked_school = tracked_colony = tracked_hawk = focused_pool = None
                     underwater = False
                     hives = sorted(life.pollination.hives)
@@ -258,6 +290,7 @@ def _run(
                     and life.aquatic is not None
                     and life.aquatic.schools
                 ):
+                    director.active = False
                     tracked_colony = tracked_hawk = focused_pool = None
                     schools = life.aquatic.schools
                     active = [
@@ -269,6 +302,7 @@ def _run(
                     cam.distance, cam.pitch = 9.5, 0.12
                     selected, following, underwater = None, False, True
                 elif key == pygame.K_k and life.coastal and life.coastal.colonies:
+                    director.active = False
                     colonies = life.coastal.colonies
                     colony_cursor = (colony_cursor + 1) % len(colonies)
                     tracked_colony = colonies[colony_cursor]
@@ -277,6 +311,7 @@ def _run(
                     cam.target = _colony_target(tracked_colony)
                     cam.distance, cam.pitch = 11.8, 0.23
                 elif key == pygame.K_l and life.pools.basins:
+                    director.active = False
                     sites = list(life.pools.basins)
                     pool_cursor = (pool_cursor + 1) % len(sites)
                     cell = focused_pool = sites[pool_cursor]
@@ -286,6 +321,7 @@ def _run(
                     tracked_school = tracked_colony = tracked_hawk = selected = None
                     following = underwater = False
                 elif key == pygame.K_x:
+                    director.active = False
                     wolves = [
                         a for a in life.animals.values() if a.species == Species.WOLF and not a.sheltered
                     ] or [a for a in life.animals.values() if a.species == Species.WOLF]
@@ -296,6 +332,7 @@ def _run(
                         tracked_school = tracked_colony = tracked_hawk = focused_pool = None
                         cam.distance, cam.pitch = 13.0, 0.32
                 elif key == pygame.K_c and life.hawks and life.hawks.hawks:
+                    director.active = False
                     hawks = life.hawks.hawks
                     hawk_cursor = (hawk_cursor + 1) % len(hawks)
                     tracked_hawk = hawks[hawk_cursor]
@@ -304,6 +341,7 @@ def _run(
                     cam.target = tracked_hawk.position
                     cam.distance, cam.pitch = 13.5, 0.28
                 elif key == pygame.K_z and life.animals:
+                    director.active = False
                     hero = notable_hero(life)
                     if hero is not None:
                         selected = hero.id
@@ -355,6 +393,7 @@ def _run(
                         0, guide_offset + (3 if key == pygame.K_PAGEDOWN else -3)
                     )
                 elif key == pygame.K_HOME:
+                    director.active = False
                     following = False
                     tracked_school = tracked_colony = tracked_hawk = focused_pool = None
                     underwater = False
@@ -419,6 +458,7 @@ def _run(
                             )
                             cam.distance, cam.pitch = 36.0, 0.56
                             selected, following = None, False
+                            director.active = False
                             tracked_school = tracked_colony = focused_pool = None
                     elif history_press:
                         view = history_tab_at(history_bounds, event.pos)
@@ -444,6 +484,7 @@ def _run(
         side = keys[pygame.K_d] - keys[pygame.K_a]
         forward = keys[pygame.K_w] - keys[pygame.K_s]
         if side or forward:
+            director.active = False
             following = False
             tracked_school = tracked_colony = tracked_hawk = focused_pool = None
             pace = min(95.0, max(11.0, cam.distance * 0.62))
@@ -462,10 +503,29 @@ def _run(
                 cam.target[1] + (y - cam.target[1]) * (1 - exp(-frame_seconds * 8)),
                 z,
             )
+        if director.active:
+            sim_dt = 0.0 if paused else frame_seconds * speed
+            goal = director.update(life, terrain, elapsed, sim_dt, cam.yaw)
+            selected = director.protagonist_id
+            following = selected is not None
+            if goal is not None:
+                t_blend = 1 - exp(-frame_seconds * 9)
+                cam.target = tuple(
+                    a + (b - a) * t_blend for a, b in zip(cam.target, goal.target)
+                )
+                c_blend = 1 - exp(-frame_seconds * 5)
+                cam.distance += (goal.distance - cam.distance) * c_blend
+                cam.pitch += (goal.pitch - cam.pitch) * c_blend
+                if goal.yaw is not None and not dragged:
+                    yaw_diff = (goal.yaw - cam.yaw + pi) % tau - pi
+                    cam.yaw += yaw_diff * (1 - exp(-frame_seconds * 4.5))
+                if goal.banner:
+                    notice = goal.banner
+                    notice_time = 4.0
         animal = life.animals.get(selected)
-        if animal is None:
+        if animal is None and not director.active:
             selected, following = None, False
-        elif following:
+        elif animal is not None and following and not director.active:
             pose = motion(life, animal, terrain, elapsed)
             target = pose.x, terrain.surface_height(pose.x, pose.z) + 0.9, pose.z
             blend = 1 - exp(-frame_seconds * 9)
@@ -503,6 +563,7 @@ def _run(
         )
         if pick is not None:
             if picked is not None:
+                director.active = False
                 tracked_colony = tracked_hawk = focused_pool = None
             selected = picked
             following = following and selected is not None
@@ -537,6 +598,21 @@ def _run(
             overview.draw(
                 hud, font, life, cam.target, selected, elapsed, bottom=map_bottom
             )
+        if (
+            story_feed_visible
+            and not guide_visible
+            and not map_visible
+            and not history_visible
+        ):
+            draw_story_feed(
+                hud,
+                font,
+                life,
+                toolbar_top,
+                active_actor_id=selected,
+            )
+        if director.active and not guide_visible:
+            draw_story_banner(hud, font, director, life)
         if guide_visible:
             draw_guide(hud, font, toolbar_top, guide_offset)
         active_controls = {
@@ -544,6 +620,7 @@ def _run(
             for key, active in (
                 (pygame.K_SPACE, paused),
                 (pygame.K_f, following),
+                (pygame.K_t, director.active),
                 (pygame.K_m, map_visible),
                 (pygame.K_h, history_visible),
                 (pygame.K_j, tracked_school is not None),

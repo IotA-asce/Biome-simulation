@@ -10,6 +10,7 @@ from biome_sim.birds import Colony
 from biome_sim.habitat import Cell
 from biome_sim.life import THUMP_TICKS, CarrotStage, Death, LifeSimulation, Sex, Species
 from biome_sim.pollination import Bloom
+from biome_sim.render.story_ui import describe_intent
 from biome_sim.scenario import Scenario
 from biome_sim.weather import daylight, season_at
 
@@ -33,7 +34,10 @@ def _panel(
     *,
     right: bool = False,
 ) -> None:
+    align_right = right and screen.get_width() >= 790
     available = max(25, screen.get_width() - 47)
+    if align_right:
+        available = min(available, 400)
     labels = []
     for text, color in rows:
         if font.size(text)[0] <= available:
@@ -213,14 +217,24 @@ def draw_life_hud(
         return
     if animal is not None:
         traits = animal.traits
+        title_name = animal.name or f"{animal.species.title()} #{animal.id}"
+        clan_label = animal.clan_name or f"Clan #{animal.lineage_id}"
+        stage_prefix = "Elder " if animal.age >= animal.lifespan * 0.68 else ""
+        stage_label = f"{stage_prefix}{animal.sex.title()} {'Adult' if animal.adult else 'Juvenile'}"
+        pos = sim.habitat.position(animal.cell)
+        landmark = sim.landmarks.describe(pos[0], pos[1], sim.habitat.island_of(animal.cell))
         rows = [
             (
-                f"{animal.species.title()} #{animal.id} · Gen {animal.generation} · {animal.variant_name}",
+                f"{title_name} · {clan_label} ({animal.species.title()} #{animal.id})",
                 RABBIT_COLOR if animal.species == Species.RABBIT else WOLF_COLOR if animal.species == Species.WOLF else FOX_COLOR,
             ),
             (
-                f"{animal.sex.title()}  ·  {'Adult' if animal.adult else 'Juvenile'}  ·  {animal.action.capitalize()}{'  ·  Following' if following else ''}",
+                f"Gen {animal.generation} · {animal.variant_name} · {stage_label}{' · Following' if following else ''}",
                 ink,
+            ),
+            (
+                f"Now {describe_intent(sim, animal)} {landmark}",
+                (238, 224, 176),
             ),
             (
                 f"Hunger {animal.hunger:.0%}  ·  Stamina {animal.stamina:.0%}  ·  Urge {animal.urge:.0%}",
@@ -235,10 +249,6 @@ def draw_life_hud(
                 muted,
             ),
             (
-                f"Endurance {traits.stamina:.2f}×  ·  Metabolism {traits.metabolism:.2f}×",
-                muted,
-            ),
-            (
                 f"Clan #{animal.lineage_id} · Isl {sim.habitat.island_of(animal.cell) + 1} · Esc {animal.biography.escapes} · Hunts {animal.biography.hunts} · Young {animal.biography.offspring} · Cross {animal.biography.crossings}",
                 muted,
             ),
@@ -250,9 +260,31 @@ def draw_life_hud(
                     WATER_COLOR,
                 )
             )
-        if not animal.adult and animal.mother_id is not None:
-            mother_note = " · deceased" if animal.mother_id not in sim.animals else ""
-            rows.append((f"Mother #{animal.mother_id}{mother_note}", muted))
+        if animal.bond_partner_id is not None:
+            mate = sim.animals.get(animal.bond_partner_id)
+            mate_label = (
+                (mate.name or f"#{mate.id}")
+                if mate is not None
+                else f"#{animal.bond_partner_id} (deceased)"
+            )
+            rows.append((f"Bonded mate: {mate_label}", (230, 186, 220)))
+        if animal.mother_id is not None:
+            mother = sim.animals.get(animal.mother_id)
+            mother_label = (
+                (mother.name or f"#{mother.id}")
+                if mother is not None
+                else f"#{animal.mother_id} (deceased)"
+            )
+            rows.append((f"Mother: {mother_label}", muted))
+        living_young = [
+            a.name or f"#{a.id}"
+            for a in sim.animals.values()
+            if a.mother_id == animal.id
+        ]
+        if living_young:
+            extra = len(living_young) - 3
+            shown = ", ".join(living_young[:3]) + (f" (+{extra})" if extra > 0 else "")
+            rows.append((f"Living offspring: {shown}", (166, 222, 182)))
         if (
             animal.species == Species.RABBIT
             and sim.ticks < animal.heard_thump + THUMP_TICKS
@@ -266,6 +298,13 @@ def draw_life_hud(
             rows.append(
                 (f"Pregnant  ·  Litter due in {max(0, animal.gestation):.0f}s", ink)
             )
+        actor_story = sim.story.for_actor(animal.id)[-2:]
+        if actor_story:
+            for ev in actor_story:
+                rows.append((f"• {ev.summary}", (232, 214, 162)))
+        elif animal.biography.milestones:
+            for ms in animal.biography.milestones[-2:]:
+                rows.append((f"• {ms}", (232, 214, 162)))
         _panel(screen, font, rows, right=True)
 
     elif tracked_colony is not None:
