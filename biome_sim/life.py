@@ -150,7 +150,7 @@ RULES = {
         6.8, 0.0070, 0.0060, 34.0, (220.0, 440.0), 20.0, 55.0, 14
     ),
     Species.WOLF: SpeciesRules(
-        7.3, 0.0045, 0.0042, 30.0, (380.0, 680.0), 16.0, 36.0, 8
+        7.3, 0.0040, 0.0042, 30.0, (380.0, 680.0), 16.0, 36.0, 8
     ),
 }
 
@@ -1055,7 +1055,7 @@ class LifeSimulation:
                     return None
 
             frost = self._seasonal_frost()
-            can_hunt_rabbits = (not wolf) or population[Species.RABBIT] > 8 or animal.hunger >= 0.72
+            can_hunt_rabbits = (not wolf) or population[Species.RABBIT] > 22 or animal.hunger >= 0.84
             can_hunt_foxes = wolf and animal.hunger >= 0.72 and population[Species.FOX] >= 8
 
             def senses_prey(target: Cell) -> bool:
@@ -1173,8 +1173,8 @@ class LifeSimulation:
         can_rabbit = (
             (not wolf)
             or population is None
-            or population[Species.RABBIT] > 8
-            or predator.hunger >= 0.72
+            or population[Species.RABBIT] > 22
+            or predator.hunger >= 0.84
         )
         for target in (cell, *self.habitat.land[cell].neighbors):
             for prey in occupants.get(target, ()):
@@ -1456,7 +1456,26 @@ class LifeSimulation:
             and mother.cell in self.burrows
         )
         for _ in range(count):
-            sex = Sex.MALE if self.rng.random() < 0.5 else Sex.FEMALE
+            if mother.species in (Species.FOX, Species.WOLF):
+                males = sum(
+                    1
+                    for a in self.animals.values()
+                    if a.species == mother.species and a.sex == Sex.MALE
+                )
+                females = sum(
+                    1
+                    for a in self.animals.values()
+                    if a.species == mother.species and a.sex == Sex.FEMALE
+                )
+                total = males + females
+                male_prob = (
+                    max(0.20, min(0.80, 0.50 + 0.30 * (females - males) / total))
+                    if total
+                    else 0.50
+                )
+            else:
+                male_prob = 0.50
+            sex = Sex.MALE if self.rng.random() < male_prob else Sex.FEMALE
             young = self._add_animal(
                 mother.species,
                 sex,
