@@ -239,7 +239,7 @@ def draw_life_hud(
                 muted,
             ),
             (
-                f"Island {sim.habitat.island_of(animal.cell) + 1}  ·  Esc {animal.biography.escapes} · Hunts {animal.biography.hunts} · Young {animal.biography.offspring} · Cross {animal.biography.crossings}",
+                f"Clan #{animal.lineage_id} · Isl {sim.habitat.island_of(animal.cell) + 1} · Esc {animal.biography.escapes} · Hunts {animal.biography.hunts} · Young {animal.biography.offspring} · Cross {animal.biography.crossings}",
                 muted,
             ),
         ]
