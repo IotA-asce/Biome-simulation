@@ -7,9 +7,11 @@ from math import exp, hypot, sin, tau
 
 import pygame
 
+from biome_sim.birds import Flight
 from biome_sim.core.prng import Mulberry32
 from biome_sim.habitat import Cell
-from biome_sim.life import LifeSimulation, Species
+from biome_sim.life import Action, LifeSimulation, Species
+from biome_sim.raptors import RaptorFlight
 from biome_sim.weather import daylight
 
 
@@ -21,6 +23,9 @@ def pcm(sound: str, rate: int, channels: int) -> bytes:
         "footstep": 0.16,
         "frog": 0.61,
         "thump": 0.28,
+        "hawk": 0.68,
+        "wolf": 1.25,
+        "seabird": 0.42,
     }
     seed = {
         "wind": 201,
@@ -29,11 +34,18 @@ def pcm(sound: str, rate: int, channels: int) -> bytes:
         "footstep": 42,
         "frog": 752,
         "thump": 983,
+        "hawk": 619,
+        "wolf": 887,
+        "seabird": 521,
     }[sound]
     rng = Mulberry32(seed)
     samples: list[float] = []
     slow = fast = 0.0
-    fade = 0 if sound in ("footstep", "frog", "thump") else round(0.16 * rate)
+    fade = (
+        0
+        if sound in ("footstep", "frog", "thump", "hawk", "wolf", "seabird")
+        else round(0.16 * rate)
+    )
     length = round(durations[sound] * rate)
     for index in range(length + fade):
         noise = 2 * rng.random() - 1
@@ -72,6 +84,31 @@ def pcm(sound: str, rate: int, channels: int) -> bytes:
                 * exp(-hit * 41)
                 * fade_hit
             )
+        elif sound == "hawk":
+            env = min(1.0, t * 28.0) * max(0.0, min(1.0, (0.68 - t) * 7.5)) * exp(-t * 2.1)
+            pitch = 2050.0 - 920.0 * (t / 0.68) ** 0.72 + 55.0 * sin(tau * 18.0 * t)
+            value = (
+                0.34 * sin(tau * pitch * t)
+                + 0.14 * sin(tau * pitch * 1.98 * t)
+                + 0.09 * fast
+            ) * env
+        elif sound == "wolf":
+            env = min(1.0, t * 4.5) * max(0.0, min(1.0, (1.25 - t) * 3.4))
+            arch = 240.0 + 165.0 * sin(3.14159 * min(1.0, t / 1.15)) ** 0.8
+            value = (
+                0.36 * sin(tau * arch * t)
+                + 0.15 * sin(tau * arch * 2.01 * t)
+                + 0.06 * sin(tau * arch * 3.0 * t)
+                + 0.04 * slow
+            ) * env
+        elif sound == "seabird":
+            note = t if t < 0.19 else t - 0.21
+            if note < 0.0 or note > 0.19:
+                value = 0.0
+            else:
+                env = min(1.0, note * 42.0) * max(0.0, min(1.0, (0.19 - note) * 14.0))
+                freq = 1760.0 + 360.0 * sin(3.14159 * note / 0.19)
+                value = (0.31 * sin(tau * freq * note) + 0.11 * sin(tau * freq * 2.0 * note)) * env
         else:
             value = (0.42 * fast + 0.26 * sin(tau * 96 * t)) * exp(-t * 35)
             value *= min(1.0, t * 480) * max(0.0, min(1.0, (0.16 - t) * 55))
@@ -95,6 +132,7 @@ class Soundscape:
         self._previous: tuple[int, Cell, int] | None = None
         self._last_call: tuple[Cell, int] | None = None
         self._last_thump_tick = -1
+        self._cue_times: dict[str, float] = {}
         if not enabled:
             return
         try:
@@ -103,7 +141,8 @@ class Soundscape:
             rate, sample_format, channels = pygame.mixer.get_init()
             if sample_format != -16:
                 return
-            for label in ("wind", "rain", "hive", "footstep", "frog", "thump"):
+            one_shots = ("footstep", "frog", "thump", "hawk", "wolf", "seabird")
+            for label in ("wind", "rain", "hive", *one_shots):
                 self.sounds[label] = pygame.mixer.Sound(
                     buffer=pcm(label, rate, channels)
                 )
@@ -112,7 +151,7 @@ class Soundscape:
             for index, label in enumerate(self.sounds):
                 channel = pygame.mixer.Channel(index)
                 self.channels[label] = channel
-                if label not in ("footstep", "frog", "thump"):
+                if label not in one_shots:
                     channel.play(self.sounds[label], loops=-1)
                 channel.set_volume(0)
         except pygame.error:
@@ -164,6 +203,7 @@ class Soundscape:
         self.channels["hive"].set_volume(0.07 * proximity)
         self._frog_calls(sim, eye, speed)
         self._rabbit_alarm(sim, eye, speed)
+        self._wildlife_calls(sim, eye, speed)
         animal = sim.animals.get(selected) if following and speed <= 4 else None
         if animal is None or animal.sheltered:
             self._previous = None
@@ -228,3 +268,63 @@ class Soundscape:
                 self._last_thump_tick = nearest[1]
                 channel.set_volume(0.30 * nearest[0])
                 channel.play(self.sounds["thump"])
+
+    def _play_cooldown_cue(
+        self, label: str, sim_time: float, cooldown: float, volume: float
+    ) -> None:
+        if volume <= 0:
+            return
+        channel = self.channels.get(label)
+        if channel is None or channel.get_busy():
+            return
+        last = self._cue_times.get(label, -1e9)
+        if sim_time < last:
+            last = -1e9
+        if sim_time - last < cooldown:
+            return
+        self._cue_times[label] = sim_time
+        channel.set_volume(volume)
+        channel.play(self.sounds[label])
+
+    def _wildlife_calls(
+        self, sim: LifeSimulation, eye: tuple[float, float, float], speed: int
+    ) -> None:
+        if speed > 4 or eye[1] < 0:
+            return
+        raptors = getattr(sim, "raptors", None)
+        if raptors is not None:
+            best = 0.0
+            for hawk in raptors.hawks:
+                if hawk.flight == RaptorFlight.STOOP:
+                    hx, hy, hz = hawk.position
+                    best = max(
+                        best, 1.0 - hypot(hx - eye[0], hy - eye[1], hz - eye[2]) / 42.0
+                    )
+            self._play_cooldown_cue("hawk", sim.time, 5.5, 0.24 * best)
+
+        birds = getattr(sim, "birds", None)
+        if birds is not None:
+            best = 0.0
+            for bird in birds.birds:
+                if bird.flight == Flight.DIVE:
+                    best = max(
+                        best,
+                        1.0
+                        - hypot(bird.x - eye[0], bird.y - eye[1], bird.z - eye[2])
+                        / 38.0,
+                    )
+            self._play_cooldown_cue("seabird", sim.time, 4.5, 0.19 * best)
+
+        light = daylight(sim.time)
+        wolf_gain = 0.0
+        for animal in sim.animals.values():
+            if animal.species != Species.WOLF or animal.sheltered:
+                continue
+            if light > 0.62 and animal.action != Action.HUNT:
+                continue
+            wx, wz = sim.habitat.position(animal.cell)
+            wy = sim.habitat.land[animal.cell].elevation + 0.6
+            wolf_gain = max(
+                wolf_gain, 1.0 - hypot(wx - eye[0], wy - eye[1], wz - eye[2]) / 48.0
+            )
+        self._play_cooldown_cue("wolf", sim.time, 14.0, 0.22 * wolf_gain)
