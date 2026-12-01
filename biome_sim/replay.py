@@ -227,3 +227,64 @@ def _trait_summary(members: list) -> dict[str, object]:
         "mean_coat": round(sum(a.traits.coat for a in members) / n, 4),
         "variants": dict(Counter(a.variant_name for a in members)),
     }
+
+
+def format_chronicle(data: dict[str, object]) -> str:
+    weather = data["weather"]
+    animals = data["animals"]
+    raptors = data["raptors"]
+    coastal = data["coastal_birds"]
+    aquatic = data["aquatic"]
+    berries = data["berries"]
+    wetlands = data["wetlands"]
+    arch = data["archipelago"]
+    genetics = data["genetics"]
+    lineages = data["notable_lineages"]
+
+    lines = [
+        f"Island Chronicle · Seed {data['seed']} · {data['simulation_seconds']:.1f}s · {data['scenario']} · {weather['season']}",
+        (
+            "Populations: "
+            f"rabbits={animals['rabbit']['living']} "
+            f"foxes={animals['fox']['living']} "
+            f"wolves={animals['wolf']['living']} "
+            f"hawks={raptors['hawks']} "
+            f"birds={coastal['living']} "
+            f"fish={aquatic['fish']} "
+            f"frogs={wetlands['frogs']} "
+            f"berries_ripe={berries['ripe']}"
+        ),
+        (
+            f"Archipelago: islands={arch['islands']}, "
+            f"strait_links={arch['strait_links']}, "
+            f"crossings={arch['crossings']}"
+        ),
+    ]
+    for isl, summary in arch["per_island_rabbits"].items():
+        if summary["count"] > 0:
+            lines.append(
+                f"  Island {isl} rabbits: count={summary['count']} "
+                f"coat={summary['mean_coat']} speed={summary['mean_speed']} size={summary['mean_size']}"
+            )
+    lines.append("Genetics:")
+    for sp, summary in genetics.items():
+        if summary["count"] > 0:
+            lines.append(
+                f"  {sp}: count={summary['count']} max_gen={summary['max_generation']} "
+                f"coat={summary['mean_coat']} speed={summary['mean_speed']} size={summary['mean_size']} "
+                f"variants={summary['variants']}"
+            )
+    lines.append("Notable Lineages:")
+    if not lineages:
+        lines.append("  None recorded yet.")
+    else:
+        for item in lineages:
+            status = item.get("status") or f"deceased: {item.get('cause_of_death', 'unknown')}"
+            lines.append(
+                f"  #{item['id']} {item['species']} [{item['variant']}] gen {item['generation']}, "
+                f"age {item['age']}s ({status}), score {item['score']} "
+                f"[crossings={item['crossings']}, escapes={item['escapes']}, hunts={item['hunts']}, offspring={item['offspring']}]"
+            )
+            if item["milestones"]:
+                lines.append("    Milestones: " + "; ".join(item["milestones"]))
+    return "\n".join(lines)

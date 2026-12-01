@@ -30,3 +30,15 @@ def test_audit_reports_sampled_losses_peaks_and_terminal_counts(monkeypatch) -> 
     assert all(run["first_observed_absence"]["rabbits"] == 2 for run in runs)
     assert all(run["first_observed_absence"]["foxes"] is None for run in runs)
     assert "Rabbits and foxes present in 0 of 2 runs." in audit.comparison_table(result)
+
+
+def test_main_chronicle_outputs_populations_and_archipelago(capsys) -> None:
+    from main import main
+
+    main(["--seed", "2026", "--at", "600", "--chronicle"])
+    out = capsys.readouterr().out
+    assert "Island Chronicle · Seed 2026 · 600.0s" in out
+    assert "Populations:" in out
+    assert "Archipelago:" in out
+    assert "Genetics:" in out
+    assert "Notable Lineages:" in out

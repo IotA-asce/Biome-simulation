@@ -62,8 +62,11 @@ Use the bottom native toolbar (`Play/Pause`, `1×`, `4×`, `12×`, `Follow`, `Ma
 | `L` | Visit the next rain-fed pool and inspect its wetland life |
 | `J` | Dive below the surface and follow the next coastal fish school |
 | `K` | Visit the next coastal bird colony and follow a bird |
+| `X` | Follow the next territorial island wolf |
+| `C` | Track the next soaring island hawk |
+| `Z` | Follow the most notable living lineage hero |
 | `M` | Toggle the clickable overview minimap |
-| `H` / `Shift+H` | Toggle population & weather history / cycle Land, Meadow, Wetlands, Coast tabs |
+| `H` / `Shift+H` | Toggle population & weather history / cycle Land, Meadow, Wetlands, Coast, and Genetics tabs |
 | `I` / `?` | Toggle global stats HUD / show the on-screen control guide |
 | `N` | Mute or resume the procedural soundscape |
 | `F5` | Save the current seed, tick, scenario, and camera view as a replay bookmark |
@@ -76,33 +79,37 @@ Use the bottom native toolbar (`Play/Pause`, `1×`, `4×`, `12×`, `Follow`, `Ma
 
 ## Ecosystem Design
 
-The first populations start on one connected island using compressed simulation time (population caps: 140 rabbits, 14 foxes). Every subsystem runs on its own seeded PRNG stream so ecological experiments remain reproducible, and species can thrive or go extinct depending on the seed.
+Starting populations settle across connected archipelagos linked by seasonal shallow/frost straits using compressed simulation time (population caps: 140 rabbits, 14 foxes, 8 wolves). Every subsystem runs on its own seeded PRNG stream so ecological experiments remain reproducible, and species thrive, adapt, or go extinct depending on the seed.
 
-### Land Food Web
-- **Carrots** germinate in fertile patches shaped by elevation, slope, seasonal warmth, and soil moisture. Green shoots mature into orange crowns that stay edible for 34 simulated seconds before rotting, then regrow from seed banks.
-- **Rabbits** hop across connected land, forage ripe carrots, inherit speed/endurance/metabolism/boldness/sociability traits, and thump predator alarm calls that warn nearby rabbits to flee or duck into burrows. Burrows shelter up to three independent rabbits (though hunger keeps rising underground) and serve as kit nurseries.
-- **Foxes** stalk before short chases, drink at rivers, springs, or rain-fed pools, scavenge natural rabbit or washed-up fish remains, and seek dens for newborn pups. Meals add body weight (excess weight slows travel), and breeding requires sufficient body reserves and receptive partners.
-- **Decay & Nutrients** return uneaten carrion to the soil, briefly boosting nearby carrot growth.
+### Land Food Web & Evolution
+- **Carrots & Wild Berries**: Carrots germinate in fertile soil patches shaped by elevation, slope, seasonal warmth, and soil moisture, rotting after 34 simulated seconds before regrowing. Wild berry bushes bloom along sunny clearings and gain extra yield when nearby worker bees pollinate wildflowers, giving foxes an omnivorous buffer during lean periods.
+- **Rabbits**: Hop across connected land, forage ripe carrots, graze loosely around island warren burrows, and raise upright sentinel alarms with expanding ground-thump ripple rings that warn nearby rabbits to flee or duck into burrows (which shelter up to three independent rabbits and serve as kit nurseries).
+- **Heritable Variants & Coat Camouflage**: Offspring inherit quantitative `coat`, `size`, `vision`, `speed`, `stamina`, `metabolism`, `boldness`, and `sociability` traits (with occasional rare mutations). Four named coat morphs emerge per land species (`Dusky Slate`, `Meadow Brown`, `Sandy Dune`, `Pale Frost` rabbits; `Silver Fox`, `Amber Russet`, `Classic Red`, `Pale Cross` foxes; `Black Timber`, `Grey Pack`, `Arctic White` wolves), creating real seasonal camouflage tradeoffs between winter frost and warm meadows.
+- **Foxes**: Stalk before short chases, forage ripe berries, drink at rivers, springs, or rain-fed pools, scavenge natural rabbit or washed-up fish remains, and seek dens for newborn pups.
+- **Soaring Island Hawks**: Patrol ridge thermals and stoop onto exposed rabbits and wetland frogs (respecting rabbit coat camouflage against ground frost).
+- **Territorial Wolves & Trophic Cascade**: Pack-hunting apex predators that displace foxes from shared hunting grounds, leave scavengable carrion behind, switch prey conservatively when rabbit populations dip (`<= 22`), and use Fisherian negative frequency-dependent sex allocation to resist single-sex extinction bottlenecks in small island packs.
+- **Archipelago Strait Crossings & Lineages**: Narrow shallow or frosted straits (`strait_links`) allow bold explorers to colonize neighboring islands while `LifeBiography` records crossings, escapes, hunts, offspring, and survival milestones.
+- **Decay & Nutrients**: Return uneaten carrion to the soil, briefly boosting nearby carrot growth.
 
 ### Meadow, Wetlands & Coast
-- **Wildflowers & Bees** reinforce each other: in warm daylight, worker bees transfer pollen between blooms (seeding nearby soil) and return nectar to hives to hatch new workers, retreating inside during rain or darkness.
-- **Rain-Fed Pools & Frogs** fill lowland basins during rain, seep moisture into surrounding carrot patches, and provide temporary drinking water for foxes. Frogs feed on pool insects and require standing water for eggs and tadpoles until metamorphosis; adults shelter when pools dry and migrate over land during rain.
-- **Coastal Fish Schools** swim in 3D around renewable algae beds and kelp using alignment, cohesion, separation, and depth limits, spawning when feeding grounds hold reserves. Some natural fish deaths drift onto beaches for foxes to scavenge.
-- **Coastal Birds** nest on shores overlooking fish schools, patrol, dive underwater to capture live fish, and carry catches back to feed nest chicks.
+- **Wildflowers & Bees**: Reinforce each other in warm daylight; worker bees transfer pollen, boost nearby berry yields, and return nectar to hives to hatch new workers.
+- **Rain-Fed Pools & Frogs**: Fill lowland basins during rain, seep moisture into surrounding carrot patches, and support eggs and tadpoles until metamorphosis.
+- **Coastal Fish Boids**: Swim in true 3D Reynolds boids (separation, alignment, cohesion, speed clamping, and predictive reef avoidance) around renewable algae beds and kelp, scatter sharply from plunging birds near the surface, and occasionally wash ashore after natural deaths.
+- **Coastal Bird Flocking**: Colony seabirds nest along cliffs overlooking fish schools, fly and bank smoothly with aerodynamic roll and flapping/gliding cadences, recruit flockmates toward rich dives, generate surface splash rings on plunge, and disperse across colonies to rescue single-sex bottlenecks.
 
 ### Climate & Day/Night Cycle
-- **Weather** cycles through clear skies, rainstorms, and dry spells. Soil retains moisture after rain; dry spells shrink rain pools, restrict carrot growth, and increase fox thirst.
-- **Day & Year** animate sun angle, cast shadows, clouds, twilight, starry night skies with a moon, and four visible seasons (`Spring`, `Summer`, `Autumn`, `Winter`).
+- **Weather & Seasonal Atmospherics**: Cycles through clear skies, rainstorms, and dry spells across four visible seasons (`Spring`, `Summer`, `Autumn`, `Winter`) with autumn leaf fall, highland winter snow flurries, and warm twilight/night fireflies.
 
 ---
 
 ## Replay, Bookmarks & Controlled Scenarios
 
-Jump straight to any simulated second (paused in the 3D viewer, or as headless JSON via `--report`):
+Jump straight to any simulated second (paused in the 3D viewer, as headless JSON via `--report`, or as a readable Island Chronicle via `--chronicle`):
 
 ```bash
 .venv/bin/python main.py --seed 2026 --at 240
 .venv/bin/python main.py --seed 2026 --at 1800 --report
+.venv/bin/python main.py --seed 2026 --at 1800 --chronicle
 ```
 
 Press `F5` inside the viewer to save a bookmark under `replays/` (capturing seed, tick, scenario, camera pose, and selected animal) and reopen or inspect it later:
@@ -139,6 +146,8 @@ Isolate specific ecological dependencies with `--scenario`:
 | `natural` | Default full ecosystem |
 | `drought` | Starts with 105s of dry weather and low rain pools |
 | `no-foxes` | Removes founding foxes |
+| `no-hawks` | Removes soaring island hawks |
+| `no-wolves` | Removes founding apex wolves |
 | `no-bees` | Leaves wildflowers without pollinators |
 | `no-birds` | Starts with empty coastal bird nests |
 | `permanent-water` | Keeps rain pools dry so foxes rely strictly on rivers and springs |
@@ -147,13 +156,22 @@ Isolate specific ecological dependencies with `--scenario`:
 .venv/bin/python main.py --compare 2026,7 --scenario no-foxes --at 600
 ```
 
+### 2-Hour Multi-Seed Capstone Audits (`57,600` ticks / `7,200`s across Seeds 1–16)
+
+| Scenario | Fish | Birds | Rabbits | Foxes | Wolves | Hawks | Mean Strait Crossings |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `natural` | `15/16` (40.1) | `14/16` (16.0) | `12/16` (99.6) | `8/16` (6.4) | `7/16` (3.2) | `16/16` (2.0) | `4.7` |
+| `no-wolves` | `15/16` (40.1) | `14/16` (16.0) | `16/16` (135.7) | `13/16` (10.5) | `0/16` (0.0) | `16/16` (2.0) | `121.5` |
+| `no-hawks` | `15/16` (40.1) | `14/16` (16.0) | `13/16` (110.0) | `9/16` (7.2) | `7/16` (3.5) | `0/16` (0.0) | `0.7` |
+| `no-foxes` | `15/16` (40.1) | `14/16` (16.0) | `16/16` (138.1) | `0/16` (0.0) | `10/16` (4.9) | `16/16` (2.0) | `48.4` |
+
 ---
 
 ## 3D Renderer & Procedural Soundscape
 
-- **Depth-Tested OpenGL 3.3 Engine (`biome_sim/render/`)**: Instanced meshes share a single depth buffer across terrain, vegetation, shelters, and wildlife, paired with a 3072×3072 dynamic sun shadow map, FXAA-style edge filtering, and a crisp native HUD composite pass.
-- **Articulated Motion & Camera Clearance**: Rabbits push off and land across uneven slopes, foxes blend smoothly between a four-beat walk, low stalk, and diagonal trot/chase with planted-paw leg bends, and the observation camera automatically clears intervening hills and retracts near shallow seabeds.
-- **Procedural Audio (`biome_sim/soundscape.py`)**: Synthesizes local wind and rain ambience, buzzing near active beehives, frog croaks near wet pools in rain or low light, and animal footfalls while following at 1× or 4× speed.
+- **Depth-Tested OpenGL 3.3 Engine (`biome_sim/render/`)**: Instanced meshes share a single depth buffer across terrain, vegetation, shelters, and wildlife, paired with a 3072×3072 dynamic sun shadow map, warped Voronoi underwater caustics, surface plunge splashes, thump rings, seasonal atmospherics, FXAA-style edge filtering, and a crisp native HUD composite pass (`Land`, `Meadow`, `Wetlands`, `Coast`, and `Genetics` tabs).
+- **Articulated Motion & Camera Clearance**: Rabbits push off across uneven slopes and raise sentinel posture after thump warnings; foxes and wolves blend between walk, low stalk, and diagonal trot/chase; coastal birds and hawks bank into turns and dives.
+- **Procedural Audio (`biome_sim/soundscape.py`)**: Synthesizes local wind and rain ambience, beehive buzz, wetland frog croaks, rabbit alarm thumps, predator footfalls, stooping hawk cries, coastal seabird calls, and distant dusk/hunting wolf howls.
 
 ---
 
@@ -163,19 +181,21 @@ The simulation steps at a fixed `0.125 s` timestep decoupled from rendering so h
 
 ```text
 biome_sim/
-├── app.py              # Main Pygame + ModernGL observer loop
-├── life.py             # Fixed-step land food web, genetics, shelters & alarm calls
-├── habitat.py          # Walkable land routing, soil fertility, rivers & springs
+├── app.py              # Main Pygame + ModernGL observer loop & camera presets
+├── life.py             # Fixed-step land food web, genetics, wolves, dispersal & biographies
+├── berries.py          # Sunny wild berry bushes boosted by bee pollination
+├── raptors.py          # Soaring & stooping island hawks
+├── habitat.py          # Walkable land routing, island IDs, strait links & freshwater
 ├── weather.py          # Deterministic day/night, 4-season cycle & weather states
 ├── rainwater.py        # Lowland rain basins, seepage & drying
 ├── pollination.py      # Wildflower blooms & beehive worker foraging
 ├── wetlands.py         # Pool insects, frogs, eggs & tadpole metamorphosis
-├── aquatic.py          # 3D coastal fish schooling & renewable algae beds
-├── birds.py            # Shoreline colonies, patrolling, diving & chick feeding
+├── aquatic.py          # 3D spatial-hash Reynolds fish boids & dive scatter
+├── birds.py            # 3D coastal bird flocking boids, splashes & colony dispersal
 ├── nutrients.py        # Carrion decay & temporary soil enrichment
 ├── shore.py            # Beached fish scavenging routes
 ├── soundscape.py       # Local procedural audio synthesis
-├── replay.py           # Exact-tick reconstruction & JSON reporting
+├── replay.py           # Exact-tick reconstruction, chronicles & JSON reporting
 ├── audit.py            # Multi-seed comparison runner
 ├── bookmarks.py        # F5 replay bookmark serialization
 ├── scenario.py         # Controlled ecological experiment presets
@@ -184,7 +204,7 @@ biome_sim/
 └── render/             # ModernGL shaders, instanced models, camera & HUD overlays
 ```
 
-Run the test suite (82 tests covering deterministic replay, habitats, weather, seasons, articulated motion, camera clearance, and scenarios):
+Run the test suite (104 tests covering deterministic replay, 3D boids, heritable genetics, hawks, wolves, warren sentinels, atmospherics, multi-island dispersal, soundscape, CLI chronicles, and scenarios):
 
 ```bash
 .venv/bin/python -m pip install -r requirements-dev.txt
