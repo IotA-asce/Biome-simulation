@@ -117,6 +117,50 @@ class Overview:
             dot(*sim.habitat.position(cell), SHELTER_COLOR, 2)
         for cell in sim.habitat.springs:
             dot(*sim.habitat.position(cell), WATER_COLOR, 3)
+
+        overlay = pygame.Surface(bounds.size, pygame.SRCALPHA)
+        seen_straits: set[tuple[tuple[int, int], tuple[int, int]]] = set()
+        for a, dests in sim.habitat.strait_links.items():
+            for b in dests:
+                seen_straits.add((a, b) if a < b else (b, a))
+        for a, b in seen_straits:
+            p0 = map_position(bounds, size, *sim.habitat.position(a))
+            p1 = map_position(bounds, size, *sim.habitat.position(b))
+            for k in range(4):
+                t0, t1 = k * 0.25, k * 0.25 + 0.14
+                q0 = (
+                    round(p0[0] + (p1[0] - p0[0]) * t0 - bounds.left),
+                    round(p0[1] + (p1[1] - p0[1]) * t0 - bounds.top),
+                )
+                q1 = (
+                    round(p0[0] + (p1[0] - p0[0]) * t1 - bounds.left),
+                    round(p0[1] + (p1[1] - p0[1]) * t1 - bounds.top),
+                )
+                pygame.draw.line(overlay, (124, 212, 224, 200), q0, q1, 2)
+
+        for animal in sim.animals.values():
+            if animal.species == Species.WOLF and not animal.sheltered:
+                ax, az = sim.habitat.position(animal.cell)
+                px, py = map_position(bounds, size, ax, az)
+                local = (round(px - bounds.left), round(py - bounds.top))
+                pygame.draw.circle(overlay, (150, 174, 204, 48), local, 13)
+                pygame.draw.circle(overlay, (176, 186, 198, 125), local, 13, 1)
+        screen.blit(overlay, bounds.topleft)
+
+        prev_clip = screen.get_clip()
+        screen.set_clip(bounds)
+        for cell in sim.burrows:
+            px, py = map_position(bounds, size, *sim.habitat.position(cell))
+            pygame.draw.circle(screen, (214, 178, 122), (round(px), round(py)), 4, 1)
+        if sim.hawks is not None:
+            for hawk in sim.hawks.hawks:
+                px, py = map_position(bounds, size, hawk.position[0], hawk.position[2])
+                pygame.draw.circle(screen, (235, 194, 86), (round(px), round(py)), 5, 1)
+        for cell in sim.wildfire.burning:
+            px, py = map_position(bounds, size, *sim.habitat.position(cell))
+            pygame.draw.circle(screen, (255, 112, 42), (round(px), round(py)), 4)
+            pygame.draw.circle(screen, (255, 214, 86), (round(px), round(py)), 2)
+        screen.set_clip(prev_clip)
         for cell in sim.pools.basins:
             color = POOL_COLOR if cell in sim.pools.active else (113, 108, 70)
             dot(*sim.habitat.position(cell), color, 3)
