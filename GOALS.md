@@ -51,6 +51,11 @@ Carrots, rabbits, and foxes now share a multi-island seeded ecosystem with wild 
 - **Wetland Resilience & 8-Species Stability (`rainwater.py`, `wetlands.py`, `raptors.py`)**: Hollow fallback basins across every seed, gentle estivation drain, Fisherian wetland sex balance, and hawk conservation threshold raising 30m frogs to `16/16` (`4/4` at 60m) and all-8 coexistence to `14/16`.
 - **Aurora Sky, Focus Atmospherics & Cinema Experience (`shaders.py`, `scene.py`, `models.py`, `story_ui.py`, `history.py`, `app.py`)**: Golden-hour horizon glow, Winter Night Aurora Borealis curtains, camera-centered atmospherics, clickable Chronicle feed rows, Cinema mode (`E`), PNG screenshots (`F12`), wolf overlays on `Land` history charts, and named `Genetics` Legends.
 
+## Chapter 6 Expansion (Seasonal Molt, Storms, Embers & 2-Hour Endurance)
+
+- **Seasonal Pelage Molt, Juvenile Proportions & Storm Atmosphere (`models.py`, `weather.py`, `shaders.py`, `scene.py`, `soundscape.py`)**: Frost-driven winter coat bleaching, larger juvenile head/ear ratios, howling wolf poses, courting tail wags, glowing wildfire ember sparks, double-pulse storm lightning sky/terrain flashes, and rolling thunder audio.
+- **Markdown Chronicle Export & 2-Hour Endurance (`story.py`, `main.py`)**: `--export-chronicle FILE` Markdown lineage/landmark/snapshot export and 16-seed 2-hour (`57,600`-tick) endurance validation (`15/16` frogs, `8/16` all-8 coexistence, `max_gen=71.5`).
+
 ## Definition of “Done” (v1)
 
 - Given a seed, the same terrain/vegetation layout is reproduced
