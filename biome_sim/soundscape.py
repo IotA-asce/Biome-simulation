@@ -20,6 +20,7 @@ def pcm(sound: str, rate: int, channels: int) -> bytes:
         "wind": 5.0,
         "rain": 4.0,
         "hive": 2.0,
+        "river": 3.0,
         "footstep": 0.16,
         "frog": 0.61,
         "thump": 0.28,
@@ -31,6 +32,7 @@ def pcm(sound: str, rate: int, channels: int) -> bytes:
         "wind": 201,
         "rain": 415,
         "hive": 331,
+        "river": 643,
         "footstep": 42,
         "frog": 752,
         "thump": 983,
@@ -62,6 +64,10 @@ def pcm(sound: str, rate: int, channels: int) -> bytes:
                 0.15 * sin(tau * 171 * t + 0.40 * sin(tau * 4 * t))
                 + 0.045 * sin(tau * 237 * t)
             ) * (0.68 + 0.32 * sin(tau * 5 * t))
+        elif sound == "river":
+            value = ((fast - slow) * 0.44 + 0.16 * slow) * (
+                0.74 + 0.16 * sin(tau * t * 1.15) + 0.10 * sin(tau * t * 2.7)
+            )
         elif sound == "frog":
             pulse = t % 0.235
             amp = min(1.0, pulse * 65, max(0.0, (0.157 - pulse) * 14))
@@ -142,7 +148,7 @@ class Soundscape:
             if sample_format != -16:
                 return
             one_shots = ("footstep", "frog", "thump", "hawk", "wolf", "seabird")
-            for label in ("wind", "rain", "hive", *one_shots):
+            for label in ("wind", "rain", "hive", "river", *one_shots):
                 self.sounds[label] = pygame.mixer.Sound(
                     buffer=pcm(label, rate, channels)
                 )
@@ -201,6 +207,24 @@ class Soundscape:
                     proximity, 1.0 - hypot(x - eye[0], y - eye[1], z - eye[2]) / 15.0
                 )
         self.channels["hive"].set_volume(0.07 * proximity)
+        river_prox = 0.0
+        if sim.habitat.freshwater and sim.habitat.step > 0:
+            origin = sim.habitat.origin
+            hstep = sim.habitat.step
+            cx = round((eye[0] - origin) / hstep)
+            cz = round((eye[2] - origin) / hstep)
+            min_river_dist = 16.0
+            for dx in range(-4, 5):
+                for dz in range(-4, 5):
+                    cell = (cx + dx, cz + dz)
+                    if cell in sim.habitat.freshwater:
+                        rx, rz = sim.habitat.position(cell)
+                        ry = sim.habitat.land[cell].elevation
+                        d = hypot(rx - eye[0], ry - eye[1], rz - eye[2])
+                        if d < min_river_dist:
+                            min_river_dist = d
+            river_prox = max(0.0, 1.0 - min_river_dist / 16.0)
+        self.channels["river"].set_volume(above_water * 0.14 * river_prox)
         self._frog_calls(sim, eye, speed)
         self._rabbit_alarm(sim, eye, speed)
         self._wildlife_calls(sim, eye, speed)
@@ -309,17 +333,22 @@ class Soundscape:
                         bx, by, bz = bird.position
                         best = max(
                             best,
-                            1.0
-                            - hypot(bx - eye[0], by - eye[1], bz - eye[2]) / 38.0,
+                            0.19 * (1.0 - hypot(bx - eye[0], by - eye[1], bz - eye[2]) / 38.0),
                         )
-            self._play_cooldown_cue("seabird", sim.time, 4.5, 0.19 * best)
+                    elif bird.flight == Flight.MIGRATE:
+                        bx, by, bz = bird.position
+                        best = max(
+                            best,
+                            0.13 * (1.0 - hypot(bx - eye[0], by - eye[1], bz - eye[2]) / 48.0),
+                        )
+            self._play_cooldown_cue("seabird", sim.time, 4.5, best)
 
         light = daylight(sim.time)
         wolf_gain = 0.0
         for animal in sim.animals.values():
             if animal.species != Species.WOLF or animal.sheltered:
                 continue
-            if light > 0.62 and animal.action != Action.HUNT:
+            if light > 0.62 and animal.action not in (Action.HUNT, Action.CALL):
                 continue
             wx, wz = sim.habitat.position(animal.cell)
             wy = sim.habitat.land[animal.cell].elevation + 0.6

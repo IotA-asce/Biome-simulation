@@ -1,7 +1,7 @@
 """Deterministic character identities, geographic landmarks, and emergent story chronicles."""
 from __future__ import annotations
 
-from collections import deque
+from collections import defaultdict, deque
 from dataclasses import dataclass
 from enum import StrEnum
 from math import hypot
@@ -372,4 +372,95 @@ def format_story_saga(sim: LifeSimulation, seed: int) -> str:
         lm_str = ", ".join(f"{lm.name} ({lm.kind})" for lm in sim.landmarks.landmarks[:5])
         lines.append("")
         lines.append(f"Landmarks: {lm_str}")
+    return "\n".join(lines)
+
+
+def format_family_tree(sim: LifeSimulation, seed: int) -> str:
+    season = season_at(sim.time)
+    if not sim.animals:
+        return (
+            f"Clan Family Tree · Seed {seed & 0xFFFFFFFF} · {sim.time:.1f}s ({season})\n"
+            "\nNo living wildlife clans on the island."
+        )
+
+    by_clan: dict[int, list[Animal]] = defaultdict(list)
+    for animal in sim.animals.values():
+        by_clan[animal.lineage_id].append(animal)
+
+    cid, members = max(
+        by_clan.items(),
+        key=lambda item: (
+            len(item[1]),
+            max(a.generation for a in item[1]),
+            sim.clan_births.get(item[0], 0),
+            -item[0],
+        ),
+    )
+    members_by_id = {a.id: a for a in members}
+    sample = members[0]
+    species_val = sample.species.value
+    cname = sample.clan_name or clan_name(seed, cid, species_val)
+
+    children: dict[int, list[Animal]] = defaultdict(list)
+    roots: list[Animal] = []
+    for a in sorted(members, key=lambda item: (item.generation, item.id)):
+        if a.mother_id is not None and a.mother_id in members_by_id:
+            children[a.mother_id].append(a)
+        else:
+            roots.append(a)
+
+    lines = [
+        f"Clan Family Tree · {cname} (Clan #{cid}, {species_val}) · Seed {seed & 0xFFFFFFFF} · {sim.time:.1f}s ({season})",
+        "",
+    ]
+
+    emitted = 0
+    max_entries = 24
+
+    def _visit(node: Animal, depth: int) -> None:
+        nonlocal emitted
+        if emitted >= max_entries:
+            return
+        emitted += 1
+        indent = "  " * depth + ("|- " if depth > 0 else "")
+        stage = (
+            "Elder"
+            if node.age >= node.lifespan * 0.68
+            else ("Adult" if node.adult else "Juvenile")
+        )
+        nname = node.name or character_name(seed, node.id, node.species.value)
+        extras: list[str] = []
+        if node.bond_partner_id is not None and node.bond_partner_id in sim.animals:
+            mate = sim.animals[node.bond_partner_id]
+            extras.append(f"mate {mate.name or f'#{mate.id}'}")
+        bio = node.biography
+        bio_parts = []
+        if bio.hunts:
+            bio_parts.append(f"{bio.hunts}h")
+        if bio.offspring:
+            bio_parts.append(f"{bio.offspring}y")
+        if bio.crossings:
+            bio_parts.append(f"{bio.crossings}x")
+        if bio_parts:
+            extras.append("/".join(bio_parts))
+        extra_str = f" [{', '.join(extras)}]" if extras else ""
+        lines.append(
+            f"{indent}{nname} #{node.id} · Gen {node.generation} · {node.variant_name} · {stage}{extra_str}"
+        )
+        for child in children.get(node.id, ()):
+            _visit(child, depth + 1)
+
+    for root in roots:
+        if emitted >= max_entries:
+            break
+        _visit(root, 0)
+
+    if len(members) > emitted:
+        lines.append(f"  ... (+{len(members) - emitted} more living clan members)")
+    islands = len(sim.clan_islands.get(cid, ())) or 1
+    total_births = sim.clan_births.get(cid, 0)
+    lines.append("")
+    lines.append(
+        f"Summary: {len(members)} living · {total_births} total clan births · {islands} {'island' if islands == 1 else 'islands'} settled"
+    )
     return "\n".join(lines)
