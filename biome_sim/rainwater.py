@@ -40,6 +40,7 @@ class RainPools:
             return
 
         candidates: list[tuple[float, Cell, float]] = []
+        fallback_candidates: list[tuple[float, float, Cell, float]] = []
         for (col, row), ground in habitat.land.items():
             if not (
                 2 < ground.elevation < 22
@@ -54,14 +55,19 @@ class RainPools:
                 continue
             x, z = habitat.position((col, row))
             center = terrain.surface_height(x, z)
-            rim = min(terrain.surface_height(x + dx, z + dz) for dx, dz in RING)
+            ring_heights = [terrain.surface_height(x + dx, z + dz) for dx, dz in RING]
+            rim = min(ring_heights)
             if rim - center > 0.11:
                 candidates.append((rim - center, (col, row), center))
+            elif 1.6 < ground.elevation < 15.0 and ground.slope < 0.16:
+                concavity = sum(ring_heights) / len(ring_heights) - center
+                if concavity > -0.025:
+                    fallback_candidates.append((concavity, -ground.slope, (col, row), center))
 
         max_basins = 7 if terrain.params.size >= 300.0 else 4
-        for depth, (col, row), floor in sorted(candidates, reverse=True):
-            if any((col - c) ** 2 + (row - r) ** 2 < 140 for c, r in self.basins):
-                continue
+        min_basins = 4 if terrain.params.size >= 300.0 else 2
+
+        def _register_basin(col: int, row: int, floor: float, spill_depth: float) -> None:
             influence = []
             for dx in range(-3, 4):
                 for dz in range(-3, 4):
@@ -69,9 +75,24 @@ class RainPools:
                     distance = (dx * dx + dz * dz) ** 0.5
                     if distance <= 3.15 and cell in habitat.land:
                         influence.append((cell, 0.13 * (1 - distance / 3.3)))
-            self.basins[col, row] = Basin(floor, depth - 0.025, tuple(influence))
+            self.basins[col, row] = Basin(floor, spill_depth, tuple(influence))
+
+        for depth, (col, row), floor in sorted(candidates, reverse=True):
+            if any((col - c) ** 2 + (row - r) ** 2 < 140 for c, r in self.basins):
+                continue
+            _register_basin(col, row, floor, depth - 0.025)
             if len(self.basins) == max_basins:
                 break
+
+        if len(self.basins) < min_basins:
+            for concavity, _, (col, row), floor in sorted(fallback_candidates, reverse=True):
+                if any((col - c) ** 2 + (row - r) ** 2 < 120 for c, r in self.basins):
+                    continue
+                _register_basin(
+                    col, row, floor, max(0.14, min(0.32, concavity + 0.16))
+                )
+                if len(self.basins) >= min_basins:
+                    break
         self._refresh()
 
     def step(self, dt: float, rain: float, dry: float, warmth: float) -> bool:

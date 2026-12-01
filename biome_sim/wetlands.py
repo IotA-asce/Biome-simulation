@@ -162,7 +162,7 @@ class WetlandFrogs:
         if frog.age >= frog.lifespan or frog.hunger >= 1:
             return
         frog.sheltered = frog.hop >= 1 and fill < 0.075 and rain < 0.24
-        frog.hunger += dt * (0.0023 if frog.sheltered else 0.0041 + 0.0013 * warmth)
+        frog.hunger += dt * (0.0017 if frog.sheltered else 0.0041 + 0.0013 * warmth)
         if frog.hop < 1.0:
             frog.hop = min(1.0, frog.hop + dt * 1.72)
             return
@@ -222,7 +222,13 @@ class WetlandFrogs:
             self.hatched += brood.size
         elif brood.stage == BroodStage.TADPOLES and brood.progress >= 23.0:
             for _ in range(min(brood.size, MAX_FROGS - len(site.frogs))):
-                self._add(site, self.rng.random() < 0.5)
+                females = sum(1 for f in site.frogs if f.female)
+                males = len(site.frogs) - females
+                female_prob = max(
+                    0.25,
+                    min(0.75, 0.50 + 0.25 * (males - females) / max(1, len(site.frogs))),
+                )
+                self._add(site, self.rng.random() < female_prob)
                 self.metamorphosed += 1
             site.brood = None
 

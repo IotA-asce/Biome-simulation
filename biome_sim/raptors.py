@@ -164,7 +164,7 @@ class IslandHawks:
                             hawk.target_cell = None
                             hawk.flight = RaptorFlight.PERCH
                     continue
-                elif hawk.hunger >= 0.55 and wetlands.living >= 3:
+                elif hawk.hunger >= 0.55 and wetlands.living >= 6:
                     # Fallback snack on exposed wetland frog without hurting rabbits
                     site_entry = next(
                         (
