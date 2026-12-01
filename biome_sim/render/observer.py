@@ -33,6 +33,7 @@ GUIDE = (
     ("T / Y / O", "Story Director / next cast / story feed"),
     ("Click Chronicle row", "Jump camera to event character"),
     ("E / F12", "Cinema mode (hide HUD) / save screenshot"),
+    ("Q / F9", "Tour landmarks / export chronicle"),
     ("X / C / Z", "Wolves / hawks / notable lineage"),
     ("M / H / Shift+H", "Map / history / switch chart"),
     ("I / ?", "Show or hide stats / controls"),

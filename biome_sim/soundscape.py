@@ -12,7 +12,7 @@ from biome_sim.core.prng import Mulberry32
 from biome_sim.habitat import Cell
 from biome_sim.life import Action, LifeSimulation, Species
 from biome_sim.raptors import RaptorFlight
-from biome_sim.weather import daylight, lightning_intensity
+from biome_sim.weather import SEASON_LENGTH, daylight, lightning_intensity
 
 
 def pcm(sound: str, rate: int, channels: int) -> bytes:
@@ -21,6 +21,8 @@ def pcm(sound: str, rate: int, channels: int) -> bytes:
         "rain": 4.0,
         "hive": 2.0,
         "river": 3.0,
+        "surf": 6.0,
+        "crickets": 3.0,
         "footstep": 0.16,
         "frog": 0.61,
         "thump": 0.28,
@@ -28,12 +30,15 @@ def pcm(sound: str, rate: int, channels: int) -> bytes:
         "wolf": 1.25,
         "seabird": 0.42,
         "thunder": 2.2,
+        "songbird": 0.56,
     }
     seed = {
         "wind": 201,
         "rain": 415,
         "hive": 331,
         "river": 643,
+        "surf": 719,
+        "crickets": 823,
         "footstep": 42,
         "frog": 752,
         "thump": 983,
@@ -41,13 +46,15 @@ def pcm(sound: str, rate: int, channels: int) -> bytes:
         "wolf": 887,
         "seabird": 521,
         "thunder": 773,
+        "songbird": 911,
     }[sound]
     rng = Mulberry32(seed)
     samples: list[float] = []
     slow = fast = 0.0
     fade = (
         0
-        if sound in ("footstep", "frog", "thump", "hawk", "wolf", "seabird", "thunder")
+        if sound
+        in ("footstep", "frog", "thump", "hawk", "wolf", "seabird", "thunder", "songbird")
         else round(0.16 * rate)
     )
     length = round(durations[sound] * rate)
@@ -126,6 +133,28 @@ def pcm(sound: str, rate: int, channels: int) -> bytes:
             ) * (0.78 + 0.22 * sin(tau * 3.1 * t))
             env = min(1.0, t * 24.0) * max(0.0, min(1.0, (2.2 - t) * 2.8)) * exp(-t * 1.45)
             value = (crack + rumble) * env
+        elif sound == "surf":
+            swell = 0.42 + 0.58 * (0.5 + 0.5 * sin(tau * t / 6.0)) ** 1.6
+            value = ((fast - slow) * 0.34 + slow * 0.24) * swell
+        elif sound == "crickets":
+            chirp = max(0.0, sin(tau * t * 3.0)) ** 2 * (0.5 + 0.5 * sin(tau * t * 28.0))
+            value = (0.14 * sin(tau * 4120.0 * t) + 0.08 * sin(tau * 4380.0 * t)) * chirp
+        elif sound == "songbird":
+            if t <= 0.22:
+                env = min(1.0, t * 36.0) * max(0.0, min(1.0, (0.22 - t) * 28.0))
+                freq = 2150.0 + 700.0 * (t / 0.22)
+                value = (
+                    0.24 * sin(tau * freq * t) + 0.07 * sin(tau * freq * 2.0 * t)
+                ) * env
+            elif 0.26 <= t <= 0.52:
+                n2 = t - 0.26
+                env = min(1.0, n2 * 36.0) * max(0.0, min(1.0, (0.26 - n2) * 24.0))
+                freq = 2600.0 + 380.0 * sin(tau * 14.0 * n2)
+                value = (
+                    0.22 * sin(tau * freq * n2) + 0.06 * sin(tau * freq * 2.0 * n2)
+                ) * env
+            else:
+                value = 0.0
         else:
             value = (0.42 * fast + 0.26 * sin(tau * 96 * t)) * exp(-t * 35)
             value *= min(1.0, t * 480) * max(0.0, min(1.0, (0.16 - t) * 55))
@@ -158,8 +187,17 @@ class Soundscape:
             rate, sample_format, channels = pygame.mixer.get_init()
             if sample_format != -16:
                 return
-            one_shots = ("footstep", "frog", "thump", "hawk", "wolf", "seabird", "thunder")
-            for label in ("wind", "rain", "hive", "river", *one_shots):
+            one_shots = (
+                "footstep",
+                "frog",
+                "thump",
+                "hawk",
+                "wolf",
+                "seabird",
+                "thunder",
+                "songbird",
+            )
+            for label in ("wind", "rain", "hive", "river", "surf", "crickets", *one_shots):
                 self.sounds[label] = pygame.mixer.Sound(
                     buffer=pcm(label, rate, channels)
                 )
@@ -236,6 +274,35 @@ class Soundscape:
                             min_river_dist = d
             river_prox = max(0.0, 1.0 - min_river_dist / 16.0)
         self.channels["river"].set_volume(above_water * 0.14 * river_prox)
+        frost = max(0.0, -sin(tau * sim.time / SEASON_LENGTH) - 0.58) / 0.42
+        light = daylight(sim.time)
+        coastal = 0.0
+        if sim.habitat.step > 0:
+            origin = sim.habitat.origin
+            hstep = sim.habitat.step
+            cx = round((eye[0] - origin) / hstep)
+            cz = round((eye[2] - origin) / hstep)
+            ground = sim.habitat.land.get((cx, cz))
+            if ground is None or ground.elevation <= 3.5 or any(
+                (cx + dx, cz + dz) not in sim.habitat.land
+                for dx in range(-3, 4)
+                for dz in range(-3, 4)
+            ):
+                coastal = 1.0
+        if coastal == 0.0 and eye[1] < 10.0:
+            coastal = 0.25
+        alt_surf = max(0.0, 1.0 - max(0.0, eye[1]) / 36.0)
+        self.channels["surf"].set_volume(
+            0.13 * alt_surf * coastal * (0.35 if eye[1] < 0 else (0.75 + 0.25 * rain))
+        )
+        if eye[1] >= 0 and light < 0.35 and rain < 0.28 and frost < 0.15 and speed <= 4:
+            night_w = max(0.0, (0.35 - light) / 0.35)
+            alt_crick = max(0.0, 1.0 - max(0.0, eye[1]) / 26.0)
+            self.channels["crickets"].set_volume(
+                0.09 * night_w * alt_crick * (1.0 - rain / 0.28)
+            )
+        else:
+            self.channels["crickets"].set_volume(0.0)
         self._frog_calls(sim, eye, speed)
         self._rabbit_alarm(sim, eye, speed)
         self._wildlife_calls(sim, eye, speed)
@@ -367,5 +434,9 @@ class Soundscape:
                 wolf_gain, 1.0 - hypot(wx - eye[0], wy - eye[1], wz - eye[2]) / 48.0
             )
         self._play_cooldown_cue("wolf", sim.time, 14.0, 0.22 * wolf_gain)
+        frost = max(0.0, -sin(tau * sim.time / SEASON_LENGTH) - 0.58) / 0.42
+        if light >= 0.55 and sim.weather.rain < 0.25 and frost < 0.25:
+            alt_song = max(0.0, 1.0 - max(0.0, eye[1]) / 34.0)
+            self._play_cooldown_cue("songbird", sim.time, 9.5, 0.15 * alt_song)
         if lightning_intensity(sim.time, sim.weather.rain) > 0.45:
             self._play_cooldown_cue("thunder", sim.time, 12.0, 0.28)
