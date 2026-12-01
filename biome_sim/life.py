@@ -168,6 +168,23 @@ class Traits:
 
 
 @dataclass(slots=True)
+class LifeBiography:
+    origin_island: int = 0
+    escapes: int = 0
+    hunts: int = 0
+    offspring: int = 0
+    crossings: int = 0
+    milestones: list[str] = field(default_factory=list)
+
+    def score(self) -> int:
+        return self.escapes + 3 * self.hunts + 2 * self.offspring + 5 * self.crossings
+
+    def note(self, text: str) -> None:
+        if len(self.milestones) < 6:
+            self.milestones.append(text)
+
+
+@dataclass(slots=True)
 class Animal:
     id: int
     species: Species
@@ -198,6 +215,7 @@ class Animal:
     heard_thump: int = -THUMP_TICKS * 2
     gait_blend: float = 0.0
     generation: int = 1
+    biography: LifeBiography = field(default_factory=LifeBiography)
 
     @property
     def variant_name(self) -> str:
@@ -339,6 +357,7 @@ class LifeStats:
     burrow_litters: int = 0
     thumps: int = 0
     warnings_heard: int = 0
+    island_crossings: int = 0
 
 
 class LifeSimulation:
@@ -371,6 +390,7 @@ class LifeSimulation:
             else None
         )
         self.stats = LifeStats()
+        self.notable_history: list[dict[str, object]] = []
         self.thumps: dict[Cell, Thump] = {}
         self.history: deque[Observation] = deque(
             maxlen=HISTORY_SECONDS // SAMPLE_SECONDS + 1
@@ -465,13 +485,13 @@ class LifeSimulation:
                 self.plants[cell] = patch
         if not self.plants:
             return
-        center_x = sum(cell[0] for cell in self.plants) / len(self.plants)
-        center_z = sum(cell[1] for cell in self.plants) / len(self.plants)
+        forage = [cell for cell in self.plants if self.habitat.island_of(cell) == 0] or list(self.plants)
+        center_x = sum(cell[0] for cell in forage) / len(forage)
+        center_z = sum(cell[1] for cell in forage) / len(forage)
         self.focus = min(
-            self.plants,
+            forage,
             key=lambda cell: (cell[0] - center_x) ** 2 + (cell[1] - center_z) ** 2,
         )
-        forage = list(self.plants)
         founders = min(36, max(2, len(forage) // 11))
         # Center most of the first rabbits near the camera and give the rest room to spread.
         near_center = sorted(
@@ -604,6 +624,7 @@ class LifeSimulation:
             weight=self._range(0.95, 1.16) if adult and species != Species.RABBIT else 1.0,
             urge=self._range(0.28, 0.69) if adult else 0.0,
             generation=generation,
+            biography=LifeBiography(origin_island=self.habitat.island_of(cell)),
         )
         self._next_id += 1
         self.animals[animal.id] = animal
@@ -691,6 +712,9 @@ class LifeSimulation:
                     self._kill(prey, Death.PREDATION)
                     if animal.species == Species.WOLF:
                         self.carrion.leave_remains(prey.cell)
+                    animal.biography.hunts += 1
+                    if animal.biography.hunts in (1, 3, 6):
+                        animal.biography.note(f"Hunt #{animal.biography.hunts} ({prey.species}) at {int(self.time)}s")
 
         for mother in due:
             if mother.id in self.animals:
@@ -765,6 +789,27 @@ class LifeSimulation:
     def _kill(self, animal: Animal, cause: Death) -> None:
         del self.animals[animal.id]
         self.stats.deaths[animal.species, cause] += 1
+        score = animal.biography.score()
+        if score >= 4:
+            entry = {
+                "id": animal.id,
+                "species": animal.species.value,
+                "variant": animal.variant_name,
+                "generation": animal.generation,
+                "age": round(animal.age, 1),
+                "cause_of_death": cause.value,
+                "score": score,
+                "origin_island": animal.biography.origin_island,
+                "crossings": animal.biography.crossings,
+                "escapes": animal.biography.escapes,
+                "hunts": animal.biography.hunts,
+                "offspring": animal.biography.offspring,
+                "milestones": list(animal.biography.milestones),
+            }
+            self.notable_history.append(entry)
+            self.notable_history.sort(key=lambda item: (-int(item["score"]), int(item["id"])))
+            if len(self.notable_history) > 12:
+                self.notable_history.pop()
         if (
             animal.species == Species.RABBIT
             and cause != Death.PREDATION
@@ -829,16 +874,30 @@ class LifeSimulation:
             animal.stamina = max(
                 0.0, animal.stamina - STEP * drain / animal.traits.stamina
             )
+            span_cells = max(
+                1.0,
+                hypot(
+                    animal.next_cell[0] - animal.cell[0],
+                    animal.next_cell[1] - animal.cell[1],
+                ),
+            )
+            step_span = self.habitat.step * span_cells
             step_distance = STEP * animal.travel_speed
             animal.distance_traveled += min(
-                step_distance, (1.0 - animal.progress) * self.habitat.step
+                step_distance, (1.0 - animal.progress) * step_span
             )
-            animal.progress += step_distance / self.habitat.step
+            animal.progress += step_distance / step_span
             if animal.progress >= 1.0:
+                old_island = self.habitat.island_of(animal.cell)
+                new_island = self.habitat.island_of(animal.next_cell)
                 animal.previous_cell = animal.cell
                 animal.cell = animal.next_cell
                 animal.next_cell = None
                 animal.progress = 0.0
+                if new_island != old_island:
+                    self.stats.island_crossings += 1
+                    animal.biography.crossings += 1
+                    animal.biography.note(f"Crossed to Island {new_island + 1} at {int(self.time)}s")
         else:
             animal.stamina = min(
                 1.0, animal.stamina + STEP * 0.15 * animal.traits.stamina
@@ -1058,6 +1117,19 @@ class LifeSimulation:
                 )
                 self._move(animal, toward, Action.ROAM)
                 return None
+
+        # Multi-island strait crossing: bold explorers wade shoals; frosty straits freeze in winter
+        strait_dests = self.habitat.strait_links.get(cell)
+        if (
+            strait_dests
+            and max(animal.hunger, animal.thirst) < 0.55
+            and animal.mate_traits is None
+            and (rabbit or any(d in self._water_routes for d in strait_dests))
+            and (self._seasonal_frost() >= 0.42 or animal.traits.boldness >= 0.44)
+            and self.rng.random() < 0.28
+        ):
+            self._move(animal, self._choice(strait_dests), Action.ROAM)
+            return None
 
         if not neighbors or self.rng.random() < 0.25:
             animal.action, animal.busy = Action.ROAM, self._range(0.25, 1.20)
@@ -1305,6 +1377,9 @@ class LifeSimulation:
                 animal.shelter_time = 5.0 + (1.0 - animal.traits.boldness) * 3.0
                 animal.action = Action.BURROW
                 self.stats.burrow_visits += 1
+                animal.biography.escapes += 1
+                if animal.biography.escapes in (1, 5):
+                    animal.biography.note(f"Burrow escape #{animal.biography.escapes} at {int(self.time)}s")
                 return True
             if direction is not None and animal.stamina > 0.10:
                 self._move(animal, direction, Action.SEEK_BURROW)
@@ -1318,6 +1393,7 @@ class LifeSimulation:
                 ),
             )
             self._move(animal, safest, Action.FLEE)
+            animal.biography.escapes += 1
             return True
         return False
 
@@ -1371,6 +1447,7 @@ class LifeSimulation:
                 generation=child_gen,
             )
             young.mother_id = mother.id
+            mother.biography.offspring += 1
             if at_den or at_nursery:
                 young.shelter_time = NEWBORN_SHELTER_SECONDS
                 young.action = Action.NEST if at_den else Action.NURSERY

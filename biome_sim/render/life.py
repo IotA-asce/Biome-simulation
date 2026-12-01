@@ -170,6 +170,14 @@ def _draw_overview(
                 (229, 134, 146),
             )
         )
+    islands = len(set(sim.habitat.island_ids.values())) or 1
+    if islands > 1 or sim.stats.island_crossings:
+        rows.append(
+            (
+                f"Archipelago {islands} islands  ·  Crossings {sim.stats.island_crossings}",
+                WATER_COLOR,
+            )
+        )
     if sim.scenario != Scenario.NATURAL:
         rows.insert(1, (sim.scenario.label, (240, 205, 131)))
     _panel(screen, font, rows)
@@ -228,6 +236,10 @@ def draw_life_hud(
             ),
             (
                 f"Endurance {traits.stamina:.2f}×  ·  Metabolism {traits.metabolism:.2f}×",
+                muted,
+            ),
+            (
+                f"Island {sim.habitat.island_of(animal.cell) + 1}  ·  Esc {animal.biography.escapes} · Hunts {animal.biography.hunts} · Young {animal.biography.offspring} · Cross {animal.biography.crossings}",
                 muted,
             ),
         ]

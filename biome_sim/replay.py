@@ -169,7 +169,49 @@ def report(sim: LifeSimulation, seed: int) -> dict[str, object]:
             )
             for species in Species
         },
+        "archipelago": {
+            "islands": len(set(sim.habitat.island_ids.values())) or 1,
+            "strait_links": len(sim.habitat.strait_links),
+            "crossings": sim.stats.island_crossings,
+            "per_island_rabbits": {
+                str(isl): _trait_summary(
+                    [
+                        a
+                        for a in sim.animals.values()
+                        if a.species == Species.RABBIT
+                        and sim.habitat.island_of(a.cell) == isl
+                    ]
+                )
+                for isl in sorted(set(sim.habitat.island_ids.values()) or {0})
+            },
+        },
+        "notable_lineages": _notable_lineages(sim),
     }
+
+
+def _notable_lineages(sim: LifeSimulation) -> list[dict[str, object]]:
+    living = [
+        {
+            "id": a.id,
+            "species": a.species.value,
+            "variant": a.variant_name,
+            "generation": a.generation,
+            "age": round(a.age, 1),
+            "status": "living",
+            "score": a.biography.score(),
+            "origin_island": a.biography.origin_island,
+            "crossings": a.biography.crossings,
+            "escapes": a.biography.escapes,
+            "hunts": a.biography.hunts,
+            "offspring": a.biography.offspring,
+            "milestones": list(a.biography.milestones),
+        }
+        for a in sim.animals.values()
+        if a.biography.score() >= 3
+    ]
+    combined = living + list(sim.notable_history)
+    combined.sort(key=lambda item: (-int(item["score"]), int(item["id"])))
+    return combined[:6]
 
 
 def _trait_summary(members: list) -> dict[str, object]:
