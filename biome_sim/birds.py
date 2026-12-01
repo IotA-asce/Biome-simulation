@@ -200,7 +200,12 @@ class CoastalBirds:
                 and colony.provisions >= 0.48
                 and colony.nest_cooldown <= 0
             ):
-                self._hatch(colony, self.rng.random() < 0.5)
+                females = sum(1 for b in alive if b.female)
+                males = len(alive) - females
+                female_prob = max(
+                    0.25, min(0.75, 0.50 + 0.25 * (males - females) / max(1, len(alive)))
+                )
+                self._hatch(colony, self.rng.random() < female_prob)
                 colony.provisions -= 0.48
                 colony.nest_cooldown = self._random(28, 46)
                 self.hatches += 1
@@ -249,7 +254,7 @@ class CoastalBirds:
         candidates = [
             (school, fish)
             for school in self.aquatic.schools
-            if len(school.fish) >= 3
+            if len(school.fish) >= 4
             for fish in school.fish
             if fish.y >= -6.1
         ]

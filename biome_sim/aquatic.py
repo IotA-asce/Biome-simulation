@@ -90,6 +90,8 @@ class AquaticLife:
         self.meals = 0
         self.caught = 0
         self.scatters = 0
+        self.dispersals = 0
+        self._dispersal_cooldown = 30.0
         self.losses: list[Fish] = []
         self._next_id = 1
         step = max(1, terrain.params.grid // 38)
@@ -231,6 +233,55 @@ class AquaticLife:
                 school.algae -= 0.085 * count
                 school.cooldown = self._random(22, 36)
                 self.births += count
+        self._disperse_schools(dt)
+
+    def _disperse_schools(self, dt: float) -> None:
+        self._dispersal_cooldown = max(0.0, self._dispersal_cooldown - dt)
+        if self._dispersal_cooldown > 0.0 or len(self.schools) < 2:
+            return
+        depleted = [s for s in self.schools if len(s.fish) <= 1]
+        if not depleted:
+            self._dispersal_cooldown = 20.0
+            return
+        for dest in depleted:
+            needed = 2 - len(dest.fish)
+            donors = [
+                donor
+                for donor in self.schools
+                if donor is not dest and len(donor.fish) >= 13
+            ]
+            donors.sort(
+                key=lambda d: hypot(
+                    d.anchor[0] - dest.anchor[0], d.anchor[2] - dest.anchor[2]
+                )
+            )
+            for donor in donors:
+                eligible = [
+                    f
+                    for f in donor.fish
+                    if 24.0 <= f.age < f.lifespan * 0.65 and f.hunger < 0.65
+                ]
+                if len(eligible) < needed or len(donor.fish) - needed < 10:
+                    continue
+                for migrant in eligible[:needed]:
+                    donor.fish.remove(migrant)
+                    px, pz = dest.anchor[0], dest.anchor[2]
+                    for _ in range(6):
+                        ang = self._random(0.0, tau)
+                        rad = self._random(0.9, 2.8)
+                        cx = dest.anchor[0] + cos(ang) * rad
+                        cz = dest.anchor[2] + sin(ang) * rad
+                        if self.terrain.surface_height(cx, cz) < -1.15:
+                            px, pz = cx, cz
+                            break
+                    floor = self.terrain.surface_height(px, pz)
+                    py = max(floor + 0.55, min(-0.45, dest.anchor[1]))
+                    migrant.x, migrant.y, migrant.z = px, py, pz
+                    migrant.prev_x, migrant.prev_y, migrant.prev_z = px, py, pz
+                    dest.fish.append(migrant)
+                    self.dispersals += 1
+                break
+        self._dispersal_cooldown = 25.0
 
     def _swim(
         self,
@@ -447,7 +498,7 @@ class AquaticLife:
             if (
                 fish.hunger >= 0.38
                 and school.algae >= 0.075
-                and hypot(fish.x - ax, fish.z - az) < 6.4
+                and hypot(fish.x - ax, fish.z - az) < 8.2
             ):
                 fish.hunger = max(0.0, fish.hunger - 0.34)
                 school.algae -= 0.075
