@@ -65,3 +65,25 @@ def test_frog_can_reach_a_colony_missing_a_mate_over_connected_ground() -> None:
     assert life.arrivals == 1
     assert len(home.frogs) == 4 and len(far.frogs) == 3
     assert life.living == 7 and any(not frog.female for frog in far.frogs)
+
+
+def test_every_seed_has_minimum_basins_and_frogs() -> None:
+    from biome_sim.replay import build_world
+
+    for seed in (5, 11, 12, 2026):
+        _, sim = build_world(seed)
+        assert len(sim.pools.basins) >= 2
+        assert sim.wetlands.living >= 8
+
+
+def test_fisherian_sex_balance_biases_skewed_wetland() -> None:
+    basin, life = make_colony()
+    site = life.sites[(0, 0)]
+    site.frogs = [frog for frog in site.frogs if frog.female]  # 2 females, 0 males
+    site.brood = None
+    from biome_sim.wetlands import Brood
+
+    site.brood = Brood(size=8, stage=BroodStage.TADPOLES, progress=24.0)
+    life._brood(site, STEP, basin.fill, 0.7)
+    new_males = sum(1 for f in site.frogs if not f.female)
+    assert new_males >= 3
