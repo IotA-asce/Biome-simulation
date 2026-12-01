@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from math import cos, hypot, sin
+from math import atan2, cos, hypot, pi, sin, tau
 
 from biome_sim.core.prng import Mulberry32
 from biome_sim.terrain.terrain import Terrain
@@ -30,6 +30,10 @@ def _norm3(x: float, y: float, z: float) -> Point:
     return x * inv, y * inv, z * inv
 
 
+def _angle_diff(target: float, current: float) -> float:
+    return (target - current + pi) % tau - pi
+
+
 @dataclass(slots=True)
 class Fish:
     id: int
@@ -42,6 +46,16 @@ class Fish:
     age: float
     lifespan: float
     hunger: float
+    prev_x: float = 0.0
+    prev_y: float = 0.0
+    prev_z: float = 0.0
+    yaw: float = 0.0
+    prev_yaw: float = 0.0
+    pitch: float = 0.0
+    prev_pitch: float = 0.0
+    roll: float = 0.0
+    prev_roll: float = 0.0
+    swim_phase: float = 0.0
 
     @property
     def speed(self) -> float:
@@ -138,6 +152,8 @@ class AquaticLife:
                 heading = angle + self._random(0.9, 1.8)
         vx, vz = cos(heading) * CRUISE_SPEED, sin(heading) * CRUISE_SPEED
         vy = self._random(-0.22, 0.22)
+        init_yaw = atan2(vx, vz)
+        init_pitch = atan2(vy, max(0.35, hypot(vx, vz)))
         school.fish.append(
             Fish(
                 self._next_id,
@@ -150,6 +166,16 @@ class AquaticLife:
                 age,
                 self._random(175, 305),
                 self._random(0.16, 0.41),
+                prev_x=px,
+                prev_y=height,
+                prev_z=pz,
+                yaw=init_yaw,
+                prev_yaw=init_yaw,
+                pitch=init_pitch,
+                prev_pitch=init_pitch,
+                roll=0.0,
+                prev_roll=0.0,
+                swim_phase=(self._next_id * 1.37) % tau,
             )
         )
         self._next_id += 1
@@ -219,14 +245,23 @@ class AquaticLife:
         ax, ay, az = school.anchor
         half = self.terrain.params.size / 2 - 0.5
         # Smooth reef current target sweeping a wide coastal loop
-        orbit_angle = time * 0.22 + index * 1.65
+        orbit_angle = time * 0.20 + index * 1.65
         near_hunger = sum(f.hunger for f in group) / len(group)
-        patrol_radius = 4.8 if near_hunger >= 0.42 else 9.6
+        if self.terrain.params.size >= 300.0:
+            patrol_radius = 7.5 if near_hunger >= 0.42 else 14.5
+        else:
+            patrol_radius = 4.8 if near_hunger >= 0.42 else 9.6
         current_x = ax + patrol_radius * cos(orbit_angle)
         current_z = az + patrol_radius * sin(orbit_angle)
         current_y = max(-4.8, min(-0.9, ay + 0.85 * sin(orbit_angle * 0.8)))
 
         for fish in group:
+            fish.prev_x, fish.prev_y, fish.prev_z = fish.x, fish.y, fish.z
+            fish.prev_yaw, fish.prev_pitch, fish.prev_roll = (
+                fish.yaw,
+                fish.pitch,
+                fish.roll,
+            )
             spd = max(0.25, hypot(fish.vx, fish.vy, fish.vz))
             fx_dir, fy_dir, fz_dir = fish.vx / spd, fish.vy / spd, fish.vz / spd
 
@@ -276,9 +311,9 @@ class AquaticLife:
 
             if n_align > 0:
                 inv = 1.0 / n_align
-                steer_x += (ali_x * inv - fish.vx) * 1.38
-                steer_y += (ali_y * inv - fish.vy) * 1.25
-                steer_z += (ali_z * inv - fish.vz) * 1.38
+                steer_x += (ali_x * inv - fish.vx) * 1.75
+                steer_y += (ali_y * inv - fish.vy) * 1.35
+                steer_z += (ali_z * inv - fish.vz) * 1.75
 
             scattered = False
             escape_x = escape_y = escape_z = 0.0
@@ -303,75 +338,107 @@ class AquaticLife:
             else:
                 if n_coh > 0:
                     inv = 1.0 / n_coh
-                    steer_x += (coh_x * inv - fish.x) * 0.52
+                    steer_x += (coh_x * inv - fish.x) * 0.56
                     steer_y += (coh_y * inv - fish.y) * 0.42
-                    steer_z += (coh_z * inv - fish.z) * 0.52
+                    steer_z += (coh_z * inv - fish.z) * 0.56
 
                 # Soft home/algae grazing orbit + tangential swirl
                 hx = (ax - fish.x) if fish.hunger >= 0.42 else (current_x - fish.x)
                 hz = (az - fish.z) if fish.hunger >= 0.42 else (current_z - fish.z)
                 h_dist = hypot(hx, hz)
-                if h_dist > 11.5:
-                    steer_x += (hx / h_dist) * 1.65
-                    steer_z += (hz / h_dist) * 1.65
+                limit_r = patrol_radius + 2.5
+                if h_dist > limit_r:
+                    steer_x += (hx / h_dist) * 1.75
+                    steer_z += (hz / h_dist) * 1.75
                 elif h_dist > 0.1:
-                    w_home = 0.44 if fish.hunger >= 0.42 else 0.28
+                    w_home = 0.44 if fish.hunger >= 0.42 else 0.30
                     steer_x += (hx / h_dist) * w_home
                     steer_z += (hz / h_dist) * w_home
                 steer_y += (current_y - fish.y) * 0.55
                 steer_y += 0.24 * sin(time * 1.15 + fish.id * 1.9)
 
-            # Look-ahead boundary & reef avoidance before hitting shore or seabed
-            look = 0.95
-            lx = fish.x + fish.vx * look
-            lz = fish.z + fish.vz * look
-            ahead_floor = self.terrain.surface_height(lx, lz)
-            if abs(lx) > half - 2.0 or abs(lz) > half - 2.0 or ahead_floor >= -1.75:
-                rx, _, rz = _norm3(ax - fish.x, 0.0, az - fish.z)
-                steer_x += rx * 4.2
-                steer_z += rz * 4.2
+            # 3-ray predictive boundary & reef banking (center, +32deg, -32deg)
+            avoiding_shore = False
+            best_open_yaw = fish.yaw
+            best_depth = -999.0
+            ahead_floor = self.terrain.surface_height(
+                fish.x + sin(fish.yaw) * 2.6, fish.z + cos(fish.yaw) * 2.6
+            )
+            for look_d in (2.6, 4.8):
+                for ang_off in (0.0, 0.56, -0.56):
+                    ray_yaw = fish.yaw + ang_off
+                    rx_p = fish.x + sin(ray_yaw) * look_d
+                    rz_p = fish.z + cos(ray_yaw) * look_d
+                    out_bounds = abs(rx_p) > half - 2.4 or abs(rz_p) > half - 2.4
+                    rf = self.terrain.surface_height(rx_p, rz_p)
+                    if ang_off == 0.0:
+                        ahead_floor = max(ahead_floor, rf)
+                        if out_bounds or rf >= -1.85:
+                            avoiding_shore = True
+                    score = -99.0 if out_bounds else -rf
+                    if score > best_depth and look_d == 4.8:
+                        best_depth = score
+                        best_open_yaw = ray_yaw
+            if avoiding_shore:
+                rx_h, _, rz_h = _norm3(ax - fish.x, 0.0, az - fish.z)
+                steer_x += sin(best_open_yaw) * 3.6 + rx_h * 2.2
+                steer_z += cos(best_open_yaw) * 3.6 + rz_h * 2.2
             min_safe_y = max(ahead_floor, self.terrain.surface_height(fish.x, fish.z)) + 0.65
             if fish.y < min_safe_y:
                 steer_y += (min_safe_y - fish.y) * 4.8
             elif fish.y > -0.60:
                 steer_y -= (fish.y + 0.60) * 4.2
 
-            max_accel = (9.5 if scattered or min_nbr < 1.0 else 4.9) * dt
+            max_accel = (9.5 if scattered or min_nbr < 1.0 or avoiding_shore else 4.9) * dt
             steer_mag = hypot(steer_x, steer_y, steer_z)
+            des_vx, des_vy, des_vz = fish.vx, fish.vy, fish.vz
             if steer_mag > 1e-6:
-                step_scale = min(1.0, max_accel / steer_mag) if steer_mag * dt > max_accel else dt
-                # Smooth acceleration blend
                 accel = min(max_accel, steer_mag * dt)
-                fish.vx += (steer_x / steer_mag) * accel
-                fish.vy += (steer_y / steer_mag) * accel
-                fish.vz += (steer_z / steer_mag) * accel
+                des_vx += (steer_x / steer_mag) * accel
+                des_vy += (steer_y / steer_mag) * accel
+                des_vz += (steer_z / steer_mag) * accel
+
+            want_yaw = atan2(des_vx, des_vz)
+            want_h = max(0.35, hypot(des_vx, des_vz))
+            want_pitch = max(-0.46, min(0.46, atan2(des_vy, want_h)))
+
+            agile = scattered or min_nbr < 1.0 or avoiding_shore
+            max_yaw_step = (6.0 if agile else 2.6) * dt
+            max_pitch_step = (3.4 if agile else 1.6) * dt
+            dyaw = max(-max_yaw_step, min(max_yaw_step, _angle_diff(want_yaw, fish.yaw)))
+            fish.yaw = (fish.yaw + dyaw) % tau
+            dpitch = max(-max_pitch_step, min(max_pitch_step, want_pitch - fish.pitch))
+            fish.pitch = max(-0.46, min(0.46, fish.pitch + dpitch))
+
+            yaw_rate = dyaw / max(1e-4, dt)
+            target_roll = max(-0.35, min(0.35, -yaw_rate * 0.16))
+            fish.roll += (target_roll - fish.roll) * min(1.0, 5.5 * dt)
 
             # Enforce dynamic swimming speed band [MIN_SPEED, MAX_SPEED/SCATTER_SPEED]
             top_speed = SCATTER_SPEED if scattered else MAX_SPEED
-            new_spd = hypot(fish.vx, fish.vy, fish.vz)
+            des_spd = hypot(des_vx, des_vy, des_vz)
             target_spd = (
                 SCATTER_SPEED
                 if scattered
-                else max(MIN_SPEED, min(top_speed, new_spd + (CRUISE_SPEED - new_spd) * min(1.0, 2.2 * dt)))
+                else max(MIN_SPEED, min(top_speed, des_spd + (CRUISE_SPEED - des_spd) * min(1.0, 2.2 * dt)))
             )
-            if new_spd < 1e-5:
-                vx_n, vy_n, vz_n = cos(fish.id * 1.7), 0.0, sin(fish.id * 1.7)
-            else:
-                inv = 1.0 / new_spd
-                vx_n, vy_n, vz_n = fish.vx * inv, fish.vy * inv, fish.vz * inv
-            fish.vx, fish.vy, fish.vz = vx_n * target_spd, vy_n * target_spd, vz_n * target_spd
+            cp = cos(fish.pitch)
+            fish.vx = sin(fish.yaw) * cp * target_spd
+            fish.vy = sin(fish.pitch) * target_spd
+            fish.vz = cos(fish.yaw) * cp * target_spd
+            fish.swim_phase = (fish.swim_phase + dt * (4.6 + target_spd * 2.5)) % (tau * 1024)
 
             nx = max(-half, min(half, fish.x + dt * fish.vx))
             nz = max(-half, min(half, fish.z + dt * fish.vz))
             floor = self.terrain.surface_height(nx, nz)
             if floor >= -1.45:
-                rx, _, rz = _norm3(ax - fish.x + sep_x * 1.8, 0.0, az - fish.z + sep_z * 1.8)
-                nx_v, ny_v, nz_v = _norm3(rx * CRUISE_SPEED, fish.vy * 0.25, rz * CRUISE_SPEED)
-                fish.vx, fish.vy, fish.vz = (
-                    nx_v * CRUISE_SPEED,
-                    ny_v * CRUISE_SPEED,
-                    nz_v * CRUISE_SPEED,
-                )
+                safe_yaw = atan2(ax - fish.x + sep_x * 1.8, az - fish.z + sep_z * 1.8)
+                dy = max(-6.8 * dt, min(6.8 * dt, _angle_diff(safe_yaw, fish.yaw)))
+                fish.yaw = (fish.yaw + dy) % tau
+                fish.pitch *= 0.5
+                fish.vx = sin(fish.yaw) * cos(fish.pitch) * CRUISE_SPEED
+                fish.vy = sin(fish.pitch) * CRUISE_SPEED
+                fish.vz = cos(fish.yaw) * cos(fish.pitch) * CRUISE_SPEED
                 floor = self.terrain.surface_height(fish.x, fish.z)
             else:
                 fish.x, fish.z = nx, nz

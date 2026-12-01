@@ -1,6 +1,6 @@
 """Animated coastal fish and their submerged feeding grounds."""
 
-from math import atan2, cos, hypot, sin
+from math import cos, pi, sin, tau
 
 from biome_sim.aquatic import AquaticLife
 from biome_sim.render.mesh import Instance
@@ -13,9 +13,18 @@ COLORS = (
 )
 
 
+def _angle_diff(target: float, current: float) -> float:
+    return (target - current + pi) % tau - pi
+
+
 def draw_fish_models(
-    parts: dict[str, list[Instance]], life: AquaticLife, time: float, elapsed: float
+    parts: dict[str, list[Instance]],
+    life: AquaticLife,
+    time: float,
+    elapsed: float,
+    step_dt: float = 0.125,
 ) -> None:
+    alpha = min(1.0, max(0.0, elapsed / max(1e-6, step_dt)))
     for index, school in enumerate(life.schools):
         color = COLORS[index % len(COLORS)]
         x, _, z = school.anchor
@@ -37,59 +46,77 @@ def draw_fish_models(
                     )
                 )
         for fish in school.fish:
-            x = fish.x + fish.vx * elapsed
-            z = fish.z + fish.vz * elapsed
+            x = fish.prev_x + (fish.x - fish.prev_x) * alpha
+            z = fish.prev_z + (fish.z - fish.prev_z) * alpha
             floor = life.terrain.surface_height(x, z)
-            if floor >= -1.45:
+            if floor >= -1.35:
                 x, z = fish.x, fish.z
                 floor = life.terrain.surface_height(x, z)
-            y = max(floor + 0.43, min(-0.28, fish.y + fish.vy * elapsed))
-            horiz_speed = hypot(fish.vx, fish.vz)
-            total_speed = hypot(horiz_speed, fish.vy)
-            yaw = atan2(fish.vx, fish.vz) if horiz_speed > 0.05 else fish.id * 1.7
-            pitch = atan2(fish.vy, max(0.36, horiz_speed)) * 0.55
+            y_interp = fish.prev_y + (fish.y - fish.prev_y) * alpha
+            y = max(floor + 0.43, min(-0.28, y_interp))
+            yaw = fish.prev_yaw + _angle_diff(fish.yaw, fish.prev_yaw) * alpha
+            pitch = fish.prev_pitch + (fish.pitch - fish.prev_pitch) * alpha
+            roll = fish.prev_roll + (fish.roll - fish.prev_roll) * alpha
             sy, cy = sin(yaw), cos(yaw)
+            sp, cp = sin(pitch), cos(pitch)
+            sr, cr = sin(roll), cos(roll)
             size = 0.62 + 0.38 * min(1, fish.age / 24)
-            freq = 6.4 + total_speed * 2.6
-            amp = 0.11 + min(0.14, total_speed * 0.03)
-            swing = amp * sin(time * freq + fish.id * 2.2)
-            parts["body"].append(
-                Instance(
-                    (x, y, z),
-                    (0.19 * size, 0.23 * size, 0.57 * size),
-                    color,
-                    yaw,
-                    pitch,
+            phase = fish.swim_phase + (alpha - 1.0) * step_dt * (4.6 + fish.speed * 2.5)
+            amp = 0.12 + min(0.14, fish.speed * 0.03)
+            swing = amp * sin(phase)
+
+            def part(
+                shape: str,
+                side: float,
+                height: float,
+                forward: float,
+                scale: tuple[float, float, float],
+                part_color: tuple[float, float, float],
+                *,
+                yaw_off: float = 0.0,
+                pitch_off: float = 0.0,
+            ) -> None:
+                s_r, h_r = cr * side - sr * height, sr * side + cr * height
+                h_p, f_p = cp * h_r + sp * forward, -sp * h_r + cp * forward
+                px = x + size * (s_r * cy + f_p * sy)
+                pz = z + size * (-s_r * sy + f_p * cy)
+                py = y + size * h_p
+                parts[shape].append(
+                    Instance(
+                        (px, py, pz),
+                        tuple(axis * size for axis in scale),
+                        part_color,
+                        yaw + yaw_off,
+                        pitch + pitch_off,
+                        roll=roll,
+                    )
                 )
+
+            part("body", 0.0, 0.0, 0.0, (0.19, 0.23, 0.57), color)
+            part(
+                "rock",
+                swing * 0.55,
+                0.0,
+                -0.64,
+                (0.06, 0.20, 0.24),
+                color,
+                yaw_off=swing * 1.8,
             )
-            tail_x = x - size * (0.64 * sy - swing * cy)
-            tail_z = z - size * (0.64 * cy + swing * sy)
-            parts["rock"].append(
-                Instance(
-                    (tail_x, y, tail_z),
-                    (0.06 * size, 0.20 * size, 0.24 * size),
-                    color,
-                    yaw + swing * 1.8,
-                    pitch,
-                )
-            )
-            parts["cone"].append(
-                Instance(
-                    (x, y + 0.23 * size, z),
-                    (0.055 * size, 0.18 * size, 0.23 * size),
-                    (0.30, 0.51, 0.54),
-                    yaw,
-                    -0.40,
-                )
+            part(
+                "cone",
+                0.0,
+                0.23,
+                0.0,
+                (0.055, 0.18, 0.23),
+                (0.30, 0.51, 0.54),
+                pitch_off=-0.40,
             )
             for side in (-1, 1):
-                px = x + size * (0.34 * sy + side * 0.14 * cy)
-                pz = z + size * (0.34 * cy - side * 0.14 * sy)
-                parts["rock"].append(
-                    Instance(
-                        (px, y + 0.043 * size, pz),
-                        (0.049 * size, 0.049 * size, 0.045 * size),
-                        (0.069, 0.105, 0.101),
-                        yaw,
-                    )
+                part(
+                    "rock",
+                    side * 0.14,
+                    0.043,
+                    0.34,
+                    (0.049, 0.049, 0.045),
+                    (0.069, 0.105, 0.101),
                 )

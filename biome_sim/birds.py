@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import StrEnum
-from math import cos, hypot, sin
+from math import atan2, cos, hypot, pi, sin, tau
 
 from biome_sim.aquatic import AquaticLife, Fish, Point, School
 from biome_sim.core.prng import Mulberry32
@@ -15,6 +15,10 @@ FLOCK_ALIGN_RADIUS = 11.5
 FLOCK_COH_RADIUS = 16.0
 RECRUIT_RADIUS = 20.0
 MAX_COLONY_BIRDS = 9
+
+
+def _angle_diff(target: float, current: float) -> float:
+    return (target - current + pi) % tau - pi
 
 
 class Flight(StrEnum):
@@ -40,6 +44,14 @@ class Bird:
     pause: float = 0.0
     bank: float = 0.0
     gliding: bool = False
+    prev_position: Point = (0.0, 0.0, 0.0)
+    yaw: float = 0.0
+    prev_yaw: float = 0.0
+    pitch: float = 0.0
+    prev_pitch: float = 0.0
+    prev_bank: float = 0.0
+    glide_blend: float = 0.0
+    wing_phase: float = 0.0
 
 
 @dataclass(slots=True)
@@ -108,16 +120,22 @@ class CoastalBirds:
         return x, max(y, self.terrain.surface_height(x, z)) + 0.44, z
 
     def _hatch(self, colony: Colony, female: bool, age: float = 0.0) -> None:
+        perch = self._perch(colony, self._next_id)
+        init_yaw = (self._next_id * 2.4) % tau
         colony.birds.append(
             Bird(
                 self._next_id,
                 female,
-                self._perch(colony, self._next_id),
+                perch,
                 (0.0, 0.0, 0.0),
                 age,
                 self._random(295, 455),
                 self._random(0.16, 0.31),
                 pause=self._random(0.5, 2.4),
+                prev_position=perch,
+                yaw=init_yaw,
+                prev_yaw=init_yaw,
+                wing_phase=(self._next_id * 1.91) % tau,
             )
         )
         self._next_id += 1
@@ -323,13 +341,19 @@ class CoastalBirds:
             list[tuple[int, float, float, float, float, float, float, Flight]],
         ],
     ) -> None:
+        bird.prev_position = bird.position
+        bird.prev_yaw = bird.yaw
+        bird.prev_pitch = bird.pitch
+        bird.prev_bank = bird.bank
         if bird.age < 16:
             return
         if bird.pause > 0:
             bird.pause = max(0, bird.pause - dt)
             if bird.flight == Flight.ROOST:
                 bird.bank = 0.0
+                bird.pitch = 0.0
                 bird.gliding = False
+                bird.glide_blend = 0.0
                 return
         if bird.carrying or (light < 0.19 or rain > 0.88) and bird.hunger < 0.64:
             self._return(bird, colony, dt, time)
@@ -444,22 +468,39 @@ class CoastalBirds:
         tx, ty, tz = goal
         dx, dz = tx - x + steer_bias[0], tz - z + steer_bias[2]
         distance = hypot(dx, dz)
-        speed = 6.5 if diving else 5.45
-        ratio = min(1.65, speed / max(0.1, distance))
-        prev_x, prev_y, prev_z = bird.velocity
-        want_vx, want_vz = dx * ratio, dz * ratio
-        blend = 0.34 if diving else (0.55 if hypot(steer_bias[0], steer_bias[2]) > 2.2 else 0.24)
-        vx = prev_x + (want_vx - prev_x) * blend
-        vz = prev_z + (want_vz - prev_z) * blend
-        h_mag = hypot(vx, vz)
-        if h_mag > speed:
-            vx *= speed / h_mag
-            vz *= speed / h_mag
+        sep_mag = hypot(steer_bias[0], steer_bias[2])
+        target_speed = 6.45 if diving else 5.45
+        if landing and distance < 4.5:
+            target_speed = max(2.2, min(5.45, distance * 1.45))
 
-        # Aerodynamic bank roll proportional to lateral centripetal turn acceleration
-        turn_cross = (prev_x * (vz - prev_z) - prev_z * (vx - prev_x)) / max(1.0, hypot(prev_x, prev_z) * dt)
-        target_bank = max(-0.62, min(0.62, turn_cross * 0.14))
-        bird.bank += (target_bank - bird.bank) * min(1.0, 6.0 * dt)
+        prev_vx, prev_vy, prev_vz = bird.velocity
+        prev_h = hypot(prev_vx, prev_vz)
+        want_yaw = atan2(dx, dz) if distance > 0.05 else bird.yaw
+        if prev_h < 0.35:
+            bird.yaw = want_yaw
+            bird.prev_yaw = want_yaw
+            cur_yaw = want_yaw
+        else:
+            cur_yaw = atan2(prev_vx, prev_vz)
+
+        max_turn = (
+            (5.2 if distance < 2.2 else 3.4)
+            if diving
+            else (4.0 if landing and distance < 4.0 else (3.6 if sep_mag > 2.2 else 2.25))
+        ) * dt
+        dyaw = max(-max_turn, min(max_turn, _angle_diff(want_yaw, cur_yaw)))
+        new_yaw = (cur_yaw + dyaw) % tau
+        if prev_h < 0.35:
+            cur_speed = target_speed * 0.65
+        else:
+            cur_speed = min(6.5, prev_h + (target_speed - prev_h) * min(1.0, 4.5 * dt))
+        vx = sin(new_yaw) * cur_speed
+        vz = cos(new_yaw) * cur_speed
+
+        # In shaders.py (+X is left, positive roll lifts +X): turning left (+dyaw) requires negative bank
+        yaw_rate = dyaw / max(1e-4, dt)
+        target_bank = max(-0.68, min(0.68, -yaw_rate * 0.24))
+        bird.bank += (target_bank - bird.bank) * min(1.0, 6.5 * dt)
 
         half = self.terrain.params.size * 0.5 - 0.1
         nx = max(-half, min(half, x + vx * dt))
@@ -467,10 +508,12 @@ class CoastalBirds:
         floor = self.terrain.surface_height(nx, nz)
         if diving:
             target_y = max(floor + 0.32, ty)
-        elif landing and distance < 3:
+        elif landing and distance < 3.5:
             target_y = max(floor + 0.5, ty)
         else:
-            target_y = max(floor + 1.5, 3.5 if distance > 2 else 0.8, ty + steer_bias[1])
+            # Smooth pull-up arc after shallow catches instead of clipping ocean level
+            climb_min = floor + (2.6 if (landing and y < 2.5) else 1.5)
+            target_y = max(climb_min, 3.8 if distance > 2 else 0.8, ty + steer_bias[1])
         rise = max(-9.2 if diving else -3.4, min(5.5, (target_y - y) * 2.4))
         ny = max(floor + 0.32, y + rise * dt)
         if diving and y > 0.08 >= ny and floor < 0.0:
@@ -479,9 +522,21 @@ class CoastalBirds:
                 self.splashes = self.splashes[-40:]
         bird.position = nx, ny, nz
         bird.velocity = (nx - x) / dt, (ny - y) / dt, (nz - z) / dt
-        bird.gliding = (
+        horiz = hypot(bird.velocity[0], bird.velocity[2])
+        bird.yaw = atan2(bird.velocity[0], bird.velocity[2]) if horiz > 0.05 else new_yaw
+        bird.pitch = atan2(bird.velocity[1], max(0.65, horiz)) * 0.83
+
+        wants_glide = (
             not diving
             and not landing
             and bird.velocity[1] <= 0.35
-            and sin(time * 0.85 + bird.id * 1.7) > 0.18
+            and sin(time * 0.85 + bird.id * 1.7) > 0.10
         )
+        max_dg = 1.6 * dt
+        dg = max(-max_dg, min(max_dg, (1.0 if wants_glide else 0.0) - bird.glide_blend))
+        bird.glide_blend = max(0.0, min(1.0, bird.glide_blend + dg))
+        bird.gliding = bird.glide_blend >= 0.5
+        freq = 7.8 if bird.flight != Flight.PATROL else 5.2
+        bird.wing_phase = (
+            bird.wing_phase + dt * freq * (1.0 - 0.78 * bird.glide_blend)
+        ) % (tau * 1024)

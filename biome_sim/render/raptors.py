@@ -1,6 +1,6 @@
 """3D geometry for wild berry bushes and soaring island hawks."""
 
-from math import atan2, cos, hypot, sin
+from math import cos, pi, sin, tau
 
 from biome_sim.berries import BerryField
 from biome_sim.raptors import IslandHawks, RaptorFlight
@@ -15,6 +15,10 @@ HAWK_CREAM = (0.83, 0.74, 0.56)
 HAWK_BEAK = (0.88, 0.67, 0.18)
 
 
+def _angle_diff(target: float, current: float) -> float:
+    return (target - current + pi) % tau - pi
+
+
 def draw_berries_and_hawks(
     parts: dict[str, list[Instance]],
     berries: BerryField,
@@ -22,6 +26,7 @@ def draw_berries_and_hawks(
     terrain: Terrain,
     time: float,
     elapsed: float,
+    step_dt: float = 0.125,
 ) -> None:
     for cell, bush in berries.bushes.items():
         x, z = berries.habitat.position(cell)
@@ -42,20 +47,27 @@ def draw_berries_and_hawks(
     if hawks is None:
         return
 
+    alpha = min(1.0, max(0.0, elapsed / max(1e-6, step_dt)))
     for hawk in hawks.hawks:
-        vx, vy, vz = hawk.velocity
-        x, y, z = (p + v * elapsed for p, v in zip(hawk.position, hawk.velocity))
-        y = max(y, terrain.surface_height(x, z) + 0.35)
-        speed = hypot(vx, vz)
-        yaw = atan2(vx, vz) if speed > 0.05 else hawk.id * 2.1
-        pitch = atan2(vy, max(0.7, speed)) * 0.75
-        sy, cy = sin(yaw), cos(yaw)
-        sp, cp = sin(pitch), cos(pitch)
-        bank = hawk.bank
-        sb, cb = sin(bank), cos(bank)
-        size = 1.38
         perched = hawk.flight == RaptorFlight.PERCH
         stoop = hawk.flight == RaptorFlight.STOOP
+        hx0, hy0, hz0 = hawk.prev_position
+        hx1, hy1, hz1 = hawk.position
+        x = hx0 + (hx1 - hx0) * alpha
+        y = hy0 + (hy1 - hy0) * alpha
+        z = hz0 + (hz1 - hz0) * alpha
+        y = max(y, terrain.surface_height(x, z) + 0.35)
+        yaw = hawk.prev_yaw + _angle_diff(hawk.yaw, hawk.prev_yaw) * alpha
+        pitch = hawk.prev_pitch + (hawk.pitch - hawk.prev_pitch) * alpha
+        bank = hawk.prev_bank + (hawk.bank - hawk.prev_bank) * alpha
+        sy, cy = sin(yaw), cos(yaw)
+        sp, cp = sin(pitch), cos(pitch)
+        sb, cb = sin(bank), cos(bank)
+        size = 1.38
+        glide = hawk.glide_blend
+        phase = hawk.wing_phase + (alpha - 1.0) * step_dt * 4.5 * (1.0 - 0.80 * glide)
+        if not perched:
+            y -= size * 0.04 * cos(phase) * (1.0 - glide)
 
         def part(shape, side, height, forward, scale, color, *, roll=0.0, pitch_off=0.0):
             side, height = cb * side - sb * height, sb * side + cb * height
@@ -83,8 +95,9 @@ def draw_berries_and_hawks(
             if perched:
                 part("body", side * 0.18, 0.03, -0.14, (0.075, 0.14, 0.44), HAWK_DARK, roll=side * 0.32)
             else:
-                # Broad soaring glides with occasional slow wingbeats
-                flap = 0.06 * sin(time * 2.0 + hawk.id) if (stoop or sin(time * 0.7 + hawk.id) > -0.2) else 0.42 * sin(time * 4.5 + hawk.id)
+                flap_amp = (1.0 - glide) * 0.42 + glide * 0.05
+                dihedral = 0.11 * glide
+                flap = sin(phase) * flap_amp + dihedral
                 wing = "wing_left" if side < 0 else "wing_right"
                 span = 0.46 if stoop else 1.24
                 part(wing, side * 0.16, 0.04, -0.06, (span, 1.0, 1.04), HAWK_CHESTNUT, roll=side * flap)
