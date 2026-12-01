@@ -110,6 +110,14 @@ class CoastalBirds:
         )
         self._next_id += 1
 
+    def diving_positions(self) -> tuple[Point, ...]:
+        return tuple(
+            bird.position
+            for colony in self.colonies
+            for bird in colony.birds
+            if bird.flight == Flight.DIVE
+        )
+
     def step(self, dt: float, time: float, light: float, rain: float) -> None:
         for colony in self.colonies:
             colony.nest_cooldown = max(0, colony.nest_cooldown - dt)
