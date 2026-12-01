@@ -41,12 +41,12 @@ class BerryField:
             cell
             for cell, ground in self.habitat.land.items()
             if cell not in occupied
-            and 1.6 <= ground.elevation <= 18.0
+            and 1.6 <= ground.elevation <= 21.0
             and ground.slope <= 0.45
             and ground.moisture >= 0.36
         ]
         sites.sort(key=lambda c: self.rng.random())
-        limit = min(40, max(4, len(self.habitat.land) // 68))
+        limit = min(90, max(4, len(self.habitat.land) // 62))
         for cell in sites:
             if any(hypot(cell[0] - col, cell[1] - row) < 5 for col, row in self.bushes):
                 continue

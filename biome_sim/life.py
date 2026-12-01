@@ -146,13 +146,13 @@ class SpeciesRules:
 
 RULES = {
     Species.RABBIT: SpeciesRules(
-        5.4, 0.0075, 0.0, 22.0, (155.0, 335.0), 12.0, 35.0, 140
+        5.4, 0.0075, 0.0, 22.0, (155.0, 335.0), 12.0, 35.0, 360
     ),
     Species.FOX: SpeciesRules(
-        6.8, 0.0070, 0.0060, 34.0, (220.0, 440.0), 20.0, 55.0, 14
+        6.8, 0.0070, 0.0060, 34.0, (220.0, 440.0), 20.0, 55.0, 36
     ),
     Species.WOLF: SpeciesRules(
-        7.3, 0.0040, 0.0042, 30.0, (380.0, 680.0), 16.0, 36.0, 8
+        7.3, 0.0040, 0.0042, 30.0, (380.0, 680.0), 16.0, 36.0, 20
     ),
 }
 
@@ -406,6 +406,7 @@ class LifeSimulation:
         self.focus: Cell | None = None
         self.burrows: set[Cell] = set()
         self.dens: set[Cell] = set()
+        self._burrow_cache: tuple[int, dict[int, list[Cell]]] = (-1, {})
         self._next_id = 1
         if populate:
             self._populate()
@@ -509,18 +510,20 @@ class LifeSimulation:
             forage,
             key=lambda cell: (cell[0] - center_x) ** 2 + (cell[1] - center_z) ** 2,
         )
-        founders = min(36, max(2, len(forage) // 11))
-        # Center most of the first rabbits near the camera and give the rest room to spread.
+        founders = min(96, max(2, len(forage) // 13))
+        # Center a vibrant opening cluster near the camera and spread the rest across plains & plateaus.
         near_center = sorted(
             forage,
             key=lambda cell: (cell[0] - center_x) ** 2 + (cell[1] - center_z) ** 2,
         )
-        nearby = near_center[: max(12, len(near_center) // 3)]
+        nearby = near_center[: max(12, len(near_center) // 4)]
+        all_forage = sorted(self.plants)
         for i in range(founders):
+            pool = nearby if i % 3 == 0 else (all_forage if i % 3 == 1 else forage)
             self._add_animal(
                 Species.RABBIT,
                 list(Sex)[i % 2],
-                self._choice(nearby if i % 2 == 0 else forage),
+                self._choice(pool),
                 adult=True,
             )
         river = sorted(self.habitat.freshwater)
@@ -528,11 +531,20 @@ class LifeSimulation:
             return
         hunting_ground = [
             cell
-            for cell in forage
+            for cell in all_forage
             if any(abs(cell[0] - col) + abs(cell[1] - row) <= 15 for col, row in river)
-        ]
-        for i in range(min(3, max(1, founders // 12))):
-            territory = self._choice(nearby if i == 0 else hunting_ground or forage)
+        ] or all_forage
+        fox_pairs = min(7, max(1, founders // 13))
+        fox_territories: list[Cell] = []
+        for i in range(fox_pairs):
+            pool = nearby if i == 0 else hunting_ground
+            territory = self._choice(pool)
+            for _ in range(16):
+                cand = self._choice(pool)
+                if all(hypot(cand[0] - c, cand[1] - r) >= 12 for c, r in fox_territories):
+                    territory = cand
+                    break
+            fox_territories.append(territory)
             self._add_animal(Species.FOX, Sex.MALE, territory, adult=True)
             adjacent = self.habitat.land[territory].neighbors
             self._add_animal(
@@ -542,15 +554,25 @@ class LifeSimulation:
                 adult=True,
             )
         if founders >= 8:
-            wolf_territory = self._choice(hunting_ground or forage)
-            self._add_animal(Species.WOLF, Sex.MALE, wolf_territory, adult=True)
-            adjacent = self.habitat.land[wolf_territory].neighbors
-            self._add_animal(
-                Species.WOLF,
-                Sex.FEMALE,
-                self._choice(adjacent) if adjacent else wolf_territory,
-                adult=True,
-            )
+            wolf_pairs = min(4, max(1, founders // 22))
+            wolf_territories: list[Cell] = []
+            for _ in range(wolf_pairs):
+                wolf_territory = self._choice(hunting_ground)
+                for _ in range(20):
+                    cand = self._choice(hunting_ground)
+                    if all(hypot(cand[0] - c, cand[1] - r) >= 18 for c, r in wolf_territories):
+                        wolf_territory = cand
+                        break
+                wolf_territories.append(wolf_territory)
+                male = self._add_animal(Species.WOLF, Sex.MALE, wolf_territory, adult=True)
+                adjacent = self.habitat.land[wolf_territory].neighbors
+                self._add_animal(
+                    Species.WOLF,
+                    Sex.FEMALE,
+                    self._choice(adjacent) if adjacent else wolf_territory,
+                    adult=True,
+                    lineage_id=male.lineage_id,
+                )
 
     def _place_shelters(self, seed: int) -> None:
         if not self.plants:
@@ -564,7 +586,7 @@ class LifeSimulation:
             and cell not in self.habitat.freshwater
             and cell not in self.pools.basins
             and len(ground.neighbors) >= 2
-            and 2.0 <= ground.elevation <= 19
+            and 2.0 <= ground.elevation <= 22.0
             and ground.slope <= 0.44
             and ground.moisture <= 0.72
         ]
@@ -574,7 +596,7 @@ class LifeSimulation:
                 hypot(cell[0] - col, cell[1] - row) >= 6 for col, row in self.burrows
             ):
                 self.burrows.add(cell)
-                if len(self.burrows) >= min(30, max(1, len(soils) // 90)):
+                if len(self.burrows) >= min(72, max(1, len(soils) // 75)):
                     break
         for cell in candidates:
             if (
@@ -585,7 +607,7 @@ class LifeSimulation:
                 continue
             if all(hypot(cell[0] - col, cell[1] - row) >= 13 for col, row in self.dens):
                 self.dens.add(cell)
-                if len(self.dens) >= min(7, max(1, len(soils) // 330)):
+                if len(self.dens) >= min(18, max(1, len(soils) // 280)):
                     break
 
     def _add_animal(
@@ -712,16 +734,25 @@ class LifeSimulation:
         due: list[Animal] = []
         predators: list[Animal] = []
         wolves: list[Animal] = []
+        predator_grid: dict[tuple[int, int], list[Animal]] = defaultdict(list)
+        wolf_grid: dict[tuple[int, int], list[Animal]] = defaultdict(list)
+        species_grid: dict[tuple[Species, int, int], list[Animal]] = defaultdict(list)
+        wolves_by_lineage: dict[int, list[Animal]] = defaultdict(list)
         for animal in tuple(self.animals.values()):
             death = self._advance_animal(animal)
             if death is not None:
                 self._kill(animal, death)
                 continue
             population[animal.species] += 1
+            c_col, c_row = animal.cell
+            species_grid[(animal.species, c_col // 8, c_row // 8)].append(animal)
             if animal.species in (Species.FOX, Species.WOLF):
                 predators.append(animal)
+                predator_grid[(c_col // 4, c_row // 4)].append(animal)
                 if animal.species == Species.WOLF:
                     wolves.append(animal)
+                    wolf_grid[(c_col // 4, c_row // 4)].append(animal)
+                    wolves_by_lineage[animal.lineage_id].append(animal)
             occupants[animal.cell].append(animal)
             if animal.mate_traits is not None and animal.gestation <= 0:
                 due.append(animal)
@@ -735,7 +766,17 @@ class LifeSimulation:
                 and animal.next_cell is None
                 and animal.busy <= 0
             ):
-                prey = self._decide(animal, occupants, population, predators, wolves)
+                prey = self._decide(
+                    animal,
+                    occupants,
+                    population,
+                    predators,
+                    wolves,
+                    predator_grid=predator_grid,
+                    wolf_grid=wolf_grid,
+                    species_grid=species_grid,
+                    wolves_by_lineage=wolves_by_lineage,
+                )
                 if prey is not None:
                     occupants[prey.cell].remove(prey)
                     population[prey.species] -= 1
@@ -965,6 +1006,14 @@ class LifeSimulation:
                     queue.append((neighbor, direction, distance + 1))
         return None
 
+    def _burrows_for_island(self, island: int | None) -> list[Cell]:
+        if self._burrow_cache[0] != len(self.burrows):
+            grouped: dict[int, list[Cell]] = defaultdict(list)
+            for b in self.burrows:
+                grouped[self.habitat.island_ids.get(b, 0)].append(b)
+            self._burrow_cache = (len(self.burrows), dict(grouped))
+        return self._burrow_cache[1].get(0 if island is None else island, [])
+
     def _decide(
         self,
         animal: Animal,
@@ -972,6 +1021,11 @@ class LifeSimulation:
         population: Counter[Species],
         foxes: list[Animal],
         wolves: list[Animal] = (),
+        *,
+        predator_grid: dict[tuple[int, int], list[Animal]] | None = None,
+        wolf_grid: dict[tuple[int, int], list[Animal]] | None = None,
+        species_grid: dict[tuple[Species, int, int], list[Animal]] | None = None,
+        wolves_by_lineage: dict[int, list[Animal]] | None = None,
     ) -> Animal | None:
         cell = animal.cell
         neighbors = self.habitat.land[cell].neighbors
@@ -995,7 +1049,9 @@ class LifeSimulation:
                 )
                 self._move(animal, safest, Action.FLEE)
                 return None
-        if rabbit and self._avoid_foxes(animal, occupants, foxes):
+        if rabbit and self._avoid_foxes(
+            animal, occupants, foxes, predator_grid=predator_grid
+        ):
             return None
         if (
             animal.species == Species.FOX
@@ -1004,10 +1060,20 @@ class LifeSimulation:
             and animal.mate_traits is None
             and neighbors
         ):
+            if wolf_grid is not None:
+                wbx, wbz = cell[0] // 4, cell[1] // 4
+                wolf_cands = [
+                    w
+                    for gx in (wbx - 1, wbx, wbx + 1)
+                    for gz in (wbz - 1, wbz, wbz + 1)
+                    for w in wolf_grid.get((gx, gz), ())
+                ]
+            else:
+                wolf_cands = wolves
             nearby_wolf = next(
                 (
                     w
-                    for w in wolves
+                    for w in wolf_cands
                     if w.action == Action.HUNT
                     and abs(w.cell[0] - cell[0]) + abs(w.cell[1] - cell[1]) <= 2
                 ),
@@ -1086,7 +1152,9 @@ class LifeSimulation:
 
             if animal.urge >= 0.70 and animal.hunger < 0.56 and animal.thirst < 0.56:
                 looking_for_mate = True
-                if self._seek_mate(animal, occupants, population):
+                if self._seek_mate(
+                    animal, occupants, population, species_grid=species_grid
+                ):
                     return None
 
             if self.carrion.remains:
@@ -1116,8 +1184,10 @@ class LifeSimulation:
                     return None
 
             frost = self._seasonal_frost()
-            can_hunt_rabbits = (not wolf) or population[Species.RABBIT] > 22 or animal.hunger >= 0.84
-            can_hunt_foxes = wolf and animal.hunger >= 0.72 and population[Species.FOX] >= 8
+            rabbit_floor = max(22, min(55, len(self.plants) // 32))
+            fox_floor = max(8, min(14, len(self.plants) // 120))
+            can_hunt_rabbits = (not wolf) or population[Species.RABBIT] > rabbit_floor or animal.hunger >= 0.84
+            can_hunt_foxes = wolf and animal.hunger >= 0.72 and population[Species.FOX] >= fox_floor
 
             def senses_prey(target: Cell) -> bool:
                 dist = abs(cell[0] - target[0]) + abs(cell[1] - target[1])
@@ -1134,19 +1204,35 @@ class LifeSimulation:
                         return True
                 return False
 
-            prey_route = self._route(cell, max(3, round(5 * animal.traits.vision)), senses_prey)
-            if prey_route is not None:
-                action = Action.HUNT if senses_prey(prey_route) else Action.STALK
-                self._move(animal, prey_route, action)
-                return None
-            prey_route = self._route(
-                cell,
-                max(8, round((14 + 5 * animal.traits.boldness) * animal.traits.vision)),
-                senses_prey,
-            )
-            if prey_route is not None:
-                self._move(animal, prey_route, Action.HUNT)
-                return None
+            max_hunt_r = max(8, round((14 + 5 * animal.traits.boldness) * animal.traits.vision))
+            has_prey_nearby = True
+            if species_grid is not None:
+                sbx, sbz = cell[0] // 8, cell[1] // 8
+                r_buck = (max_hunt_r + 7) // 8
+                prey_species = ((Species.RABBIT,) if can_hunt_rabbits else ()) + (
+                    (Species.FOX,) if can_hunt_foxes else ()
+                )
+                has_prey_nearby = any(
+                    (not o.sheltered) and o.id in self.animals and abs(cell[0] - o.cell[0]) + abs(cell[1] - o.cell[1]) <= max_hunt_r
+                    for sp in prey_species
+                    for gx in range(sbx - r_buck, sbx + r_buck + 1)
+                    for gz in range(sbz - r_buck, sbz + r_buck + 1)
+                    for o in species_grid.get((sp, gx, gz), ())
+                )
+            if has_prey_nearby:
+                prey_route = self._route(cell, max(3, round(5 * animal.traits.vision)), senses_prey)
+                if prey_route is not None:
+                    action = Action.HUNT if senses_prey(prey_route) else Action.STALK
+                    self._move(animal, prey_route, action)
+                    return None
+                prey_route = self._route(
+                    cell,
+                    max_hunt_r,
+                    senses_prey,
+                )
+                if prey_route is not None:
+                    self._move(animal, prey_route, Action.HUNT)
+                    return None
 
             if not wolf and self.berries.bushes and animal.hunger >= 0.48:
                 berry_cell = self._route(
@@ -1166,11 +1252,20 @@ class LifeSimulation:
         if self._seek_birth_site(animal, occupants):
             return None
 
-        if not looking_for_mate and self._seek_mate(animal, occupants, population):
+        if not looking_for_mate and self._seek_mate(
+            animal, occupants, population, species_grid=species_grid
+        ):
             return None
 
         if wolf and wolves and neighbors and self.rng.random() < 0.42:
-            packmate = next((w for w in wolves if w.id != animal.id), None)
+            pack_cands = (
+                wolves_by_lineage.get(animal.lineage_id, wolves)
+                if wolves_by_lineage is not None
+                else wolves
+            )
+            packmate = next((w for w in pack_cands if w.id != animal.id), None)
+            if packmate is None:
+                packmate = next((w for w in wolves if w.id != animal.id), None)
             if packmate is not None and abs(packmate.cell[0] - cell[0]) + abs(packmate.cell[1] - cell[1]) > 6:
                 toward = min(
                     neighbors,
@@ -1194,9 +1289,7 @@ class LifeSimulation:
 
         if rabbit and self.burrows and neighbors and self.rng.random() < 0.42:
             island = self.habitat.island_ids.get(cell)
-            island_burrows = [
-                b for b in self.burrows if self.habitat.island_ids.get(b) == island
-            ]
+            island_burrows = self._burrows_for_island(island)
             if island_burrows:
                 nearest = min(
                     island_burrows,
@@ -1225,16 +1318,18 @@ class LifeSimulation:
     ) -> Animal | None:
         cell = predator.cell
         wolf = predator.species == Species.WOLF
+        rabbit_floor = max(22, min(55, len(self.plants) // 32))
+        fox_floor = max(8, min(14, len(self.plants) // 120))
         can_fox = (
             wolf
             and population is not None
             and predator.hunger >= 0.72
-            and population[Species.FOX] >= 8
+            and population[Species.FOX] >= fox_floor
         )
         can_rabbit = (
             (not wolf)
             or population is None
-            or population[Species.RABBIT] > 22
+            or population[Species.RABBIT] > rabbit_floor
             or predator.hunger >= 0.84
         )
         for target in (cell, *self.habitat.land[cell].neighbors):
@@ -1258,6 +1353,8 @@ class LifeSimulation:
         animal: Animal,
         occupants: dict[Cell, list[Animal]],
         population: Counter[Species],
+        *,
+        species_grid: dict[tuple[Species, int, int], list[Animal]] | None = None,
     ) -> bool:
         if (
             not animal.receptive
@@ -1266,6 +1363,21 @@ class LifeSimulation:
             return False
         cell = animal.cell
         fox = animal.species in (Species.FOX, Species.WOLF)
+        mate_radius = 21 if fox else 9
+        if species_grid is not None:
+            sbx, sbz = cell[0] // 8, cell[1] // 8
+            r_buck = (mate_radius + 7) // 8
+            if not any(
+                o.sex != animal.sex
+                and o.receptive
+                and o.busy <= 0
+                and o.id in self.animals
+                and abs(cell[0] - o.cell[0]) + abs(cell[1] - o.cell[1]) <= mate_radius
+                for gx in range(sbx - r_buck, sbx + r_buck + 1)
+                for gz in range(sbz - r_buck, sbz + r_buck + 1)
+                for o in species_grid.get((animal.species, gx, gz), ())
+            ):
+                return False
 
         def partner_at(target: Cell) -> Animal | None:
             for other in occupants.get(target, ()):
@@ -1398,16 +1510,31 @@ class LifeSimulation:
         return latest
 
     def _avoid_foxes(
-        self, animal: Animal, occupants: dict[Cell, list[Animal]], foxes: list[Animal]
+        self,
+        animal: Animal,
+        occupants: dict[Cell, list[Animal]],
+        foxes: list[Animal],
+        *,
+        predator_grid: dict[tuple[int, int], list[Animal]] | None = None,
     ) -> bool:
         if not foxes and not self.thumps and animal.action != Action.SEEK_BURROW:
             return False
         cell = animal.cell
         neighbors = self.habitat.land[cell].neighbors
         fear = 2 if animal.traits.boldness >= 0.60 else 3
+        if predator_grid is not None:
+            pbx, pbz = cell[0] // 4, cell[1] // 4
+            pred_cands = [
+                p
+                for gx in (pbx - 1, pbx, pbx + 1)
+                for gz in (pbz - 1, pbz, pbz + 1)
+                for p in predator_grid.get((gx, gz), ())
+            ]
+        else:
+            pred_cands = foxes
         threats = [
             fox.cell
-            for fox in foxes
+            for fox in pred_cands
             if not fox.sheltered
             and abs(cell[0] - fox.cell[0]) + abs(cell[1] - fox.cell[1])
             <= fear - (fox.action == Action.STALK)

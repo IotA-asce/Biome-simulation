@@ -50,18 +50,28 @@ class IslandHawks:
         return low + (high - low) * self.rng.random()
 
     def _populate(self) -> None:
-        # 1 hawk on small islands, 2 on rich islands
-        count = 2 if len(self.habitat.land) >= 950 else 1
+        count = min(5, max(1, len(self.habitat.land) // 1100))
         ridges = sorted(
             self.habitat.land,
             key=lambda c: self.habitat.land[c].elevation,
             reverse=True,
         )
-        for i in range(count):
-            cell = ridges[min(len(ridges) - 1, i * max(1, len(ridges) // 5))]
+        chosen: list[Point] = []
+        pool = ridges[: max(1, len(ridges) // 3)]
+        for cell in pool:
             x, z = self.habitat.position(cell)
             y = (self.terrain.surface_height(x, z) if self.terrain else self.habitat.land[cell].elevation) + 4.5
-            roost = (x, y, z)
+            if all(hypot(x - ox, z - oz) >= 25.0 for ox, _, oz in chosen):
+                chosen.append((x, y, z))
+                if len(chosen) >= count:
+                    break
+        while len(chosen) < count and ridges:
+            cell = ridges[min(len(ridges) - 1, len(chosen) * max(1, len(ridges) // 6))]
+            x, z = self.habitat.position(cell)
+            y = (self.terrain.surface_height(x, z) if self.terrain else self.habitat.land[cell].elevation) + 4.5
+            chosen.append((x, y, z))
+        for i, roost in enumerate(chosen):
+            x, y, z = roost
             angle = i * 2.7 + 0.5
             self.hawks.append(
                 Hawk(
@@ -70,7 +80,7 @@ class IslandHawks:
                     velocity=(cos(angle + 1.57) * 6.5, 0.0, sin(angle + 1.57) * 6.5),
                     hunger=0.22 + 0.14 * i,
                     roost=roost,
-                    cooldown=20.0 + 18.0 * i,
+                    cooldown=18.0 + 10.0 * i,
                 )
             )
 
