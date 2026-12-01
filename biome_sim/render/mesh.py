@@ -560,25 +560,105 @@ def limb_taper() -> tuple[array, array]:
 
 def river_mesh(terrain: Terrain) -> tuple[array, array]:
     vertices, indices = array("f"), array("I")
+    if not terrain.river_edges:
+        return vertices, indices
     thresh = max(1, terrain.params.river_threshold)
-    sea_top = terrain.sea_level_y + 0.03
+    sea_y = terrain.sea_level_y
+    sea_top = sea_y + 0.03
+
+    # Accumulate continuous flow directions and widths per river vertex for seamless joins
+    dir_acc: dict[int, list[float]] = {}
+    max_flow: dict[int, float] = {}
+    slope_acc: dict[int, list[float]] = {}
     for first, second, flow in terrain.river_edges:
-        x, _, z = terrain.vertices_flat[first]
-        nx, _, nz = terrain.vertices_flat[second]
-        dx, dz = nx - x, nz - z
+        x0, y0, z0 = terrain.vertices_flat[first]
+        x1, y1, z1 = terrain.vertices_flat[second]
+        dx, dz = x1 - x0, z1 - z0
         span = hypot(dx, dz)
         if span < 1e-6:
             continue
-        width = min(1.35, 0.34 + (flow / thresh) * 0.18)
-        offset_x, offset_z = dz * width / span, -dx * width / span
+        fx, fz = dx / span, dz / span
+        slope = max(0.0, (y0 - y1) / span)
+        for v in (first, second):
+            acc = dir_acc.setdefault(v, [0.0, 0.0])
+            acc[0] += fx * flow
+            acc[1] += fz * flow
+            if flow > max_flow.get(v, 0.0):
+                max_flow[v] = flow
+            sa = slope_acc.setdefault(v, [0.0, 0.0])
+            sa[0] += slope
+            sa[1] += 1.0
+
+    def _vertex_data(v: int) -> tuple[tuple[float, float], tuple[float, float], float, tuple[float, float, float]]:
+        vx, vy_grid, vz = terrain.vertices_flat[v]
+        ax, az = dir_acc[v]
+        mag = hypot(ax, az)
+        fx, fz = (ax / mag, az / mag) if mag > 1e-6 else (1.0, 0.0)
+        flow_v = max_flow[v]
+        width_base = 0.36 + 0.42 * sqrt(max(0.0, flow_v / thresh))
+        delta_flare = max(0.0, (4.0 - vy_grid) / 4.0) * min(1.0, flow_v / (thresh * 2.5))
+        width = max(0.36, min(2.45, width_base + 1.05 * delta_flare))
+        avg_slope = slope_acc[v][0] / max(1.0, slope_acc[v][1])
+        hill_factor = max(0.0, min(1.0, (vy_grid - 2.2) / 3.5))
+        eff_slope = avg_slope * hill_factor
+        tilt = 0.22 + min(0.68, eff_slope * 1.9)
+        inv = 1.0 / sqrt(1.0 + tilt * tilt)
+        vn = (fx * tilt * inv, inv, fz * tilt * inv)
+        return (vx, vz), (fz, -fx), width, vn
+
+    def _bank_y(px: float, pz: float, raw_v_y: float) -> float:
+        base_y = terrain.surface_height(px, pz) + 0.08
+        if raw_v_y < 0.45:
+            # Smoothly slope estuary mouths just beneath the ocean plane so no square cap juts out
+            t_sea = max(0.0, min(1.0, (raw_v_y + 0.20) / 0.65))
+            return (sea_y - 0.06) * (1.0 - t_sea) + max(sea_top, base_y) * t_sea
+        return max(sea_top, base_y)
+
+    for first, second, flow in terrain.river_edges:
+        if first not in dir_acc or second not in dir_acc:
+            continue
+        p0, perp0, w0, vn0 = _vertex_data(first)
+        p1, perp1, w1, vn1 = _vertex_data(second)
+        y0_raw = terrain.vertices_flat[first][1]
+        y1_raw = terrain.vertices_flat[second][1]
+
         start = len(vertices) // 6
-        for px, pz in (
-            (x - offset_x, z - offset_z),
-            (x + offset_x, z + offset_z),
-            (nx + offset_x, nz + offset_z),
-            (nx - offset_x, nz - offset_z),
-        ):
-            y = max(sea_top, terrain.surface_height(px, pz) + 0.08)
-            vertices.extend((px, y, pz, 0, 1, 0))
+        corners = (
+            (p0[0] - perp0[0] * w0, p0[1] - perp0[1] * w0, y0_raw, vn0),
+            (p0[0] + perp0[0] * w0, p0[1] + perp0[1] * w0, y0_raw, vn0),
+            (p1[0] + perp1[0] * w1, p1[1] + perp1[1] * w1, y1_raw, vn1),
+            (p1[0] - perp1[0] * w1, p1[1] - perp1[1] * w1, y1_raw, vn1),
+        )
+        for px, pz, y_raw, vn in corners:
+            vertices.extend((px, _bank_y(px, pz, y_raw), pz, *vn))
         indices.extend((start, start + 1, start + 2, start, start + 2, start + 3))
+
+        avg_y = 0.5 * (y0_raw + y1_raw)
+        span = hypot(p1[0] - p0[0], p1[1] - p0[1])
+        if avg_y < 6.0 and flow >= thresh * 1.8 and span > 0.25:
+            pref = 1.0 if ((first * 31 + second * 17) & 1) == 0 else -1.0
+            for side in (pref, -pref):
+                bx0 = p0[0] + perp0[0] * side * (w0 * 0.78)
+                bz0 = p0[1] + perp0[1] * side * (w0 * 0.78)
+                bx1 = p1[0] + perp1[0] * side * (w1 * 0.78)
+                bz1 = p1[1] + perp1[1] * side * (w1 * 0.78)
+                h0 = terrain.surface_height(bx0, bz0)
+                h1 = terrain.surface_height(bx1, bz1)
+                if (
+                    sea_top - 0.15 <= h0 <= avg_y + 1.05
+                    and sea_top - 0.15 <= h1 <= avg_y + 1.05
+                ):
+                    bw0, bw1 = w0 * 0.36, w1 * 0.36
+                    b_start = len(vertices) // 6
+                    for px, pz, y_raw, vn in (
+                        (bx0 - perp0[0] * bw0, bz0 - perp0[1] * bw0, y0_raw, vn0),
+                        (bx0 + perp0[0] * bw0, bz0 + perp0[1] * bw0, y0_raw, vn0),
+                        (bx1 + perp1[0] * bw1, bz1 + perp1[1] * bw1, y1_raw, vn1),
+                        (bx1 - perp1[0] * bw1, bz1 - perp1[1] * bw1, y1_raw, vn1),
+                    ):
+                        vertices.extend((px, _bank_y(px, pz, y_raw), pz, *vn))
+                    indices.extend(
+                        (b_start, b_start + 1, b_start + 2, b_start, b_start + 2, b_start + 3)
+                    )
+                    break
     return vertices, indices

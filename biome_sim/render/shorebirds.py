@@ -51,7 +51,7 @@ def draw_coastal_birds(
             sb, cb = sin(bank), cos(bank)
             size = 0.54 + 0.46 * min(1, bird.age / 27)
             glide = bird.glide_blend
-            freq = 7.8 if bird.flight != Flight.PATROL else 5.2
+            freq = 5.2 if bird.flight in (Flight.PATROL, Flight.MIGRATE) else 7.8
             phase = bird.wing_phase + (alpha - 1.0) * step_dt * freq * (1.0 - 0.78 * glide)
             if not roost:
                 # Subtle aerodynamic heave opposing wing downstroke when flapping

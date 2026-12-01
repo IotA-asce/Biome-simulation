@@ -1081,4 +1081,181 @@ def vegetation_geometry(
                     0.14,
                 )
             )
+    _draw_world_props(parts, terrain, vegetation, sim, nests, basins, entrances)
     return parts
+
+
+def _draw_world_props(
+    parts: Parts,
+    terrain: Terrain,
+    vegetation: VegetationField,
+    sim: LifeSimulation,
+    nests: list[tuple[float, float, float]],
+    basins: list[tuple[float, float]],
+    entrances: set[tuple[int, int]],
+) -> None:
+    prop_rng = Mulberry32(terrain.params.seed ^ 0x50524F50)
+    half = terrain.params.size * 0.48
+    spacing = sim.habitat.step
+    tree_pts = [
+        (v.pos[0], v.pos[2]) for v in vegetation.instances if v.kind == VegKind.TREE
+    ]
+
+    def _clear_of_features(x: float, z: float) -> bool:
+        col = (x - sim.habitat.origin) / spacing
+        row = (z - sim.habitat.origin) / spacing
+        cell = (round(col), round(row))
+        if (cell in sim.plants or cell in entrances) and hypot(
+            col - cell[0], row - cell[1]
+        ) < 0.75:
+            return False
+        if nests and any((x - nx) ** 2 + (z - nz) ** 2 < 20.0 for nx, _, nz in nests):
+            return False
+        if basins and any((x - bx) ** 2 + (z - bz) ** 2 < 10.0 for bx, bz in basins):
+            return False
+        if tree_pts and any((x - tx) ** 2 + (z - tz) ** 2 < 3.6 for tx, tz in tree_pts):
+            return False
+        return True
+
+    # 1. Alpine boulder outcrops
+    outcrops = 0
+    for _ in range(420):
+        if outcrops >= 45:
+            break
+        x = (prop_rng.random() * 2 - 1) * half
+        z = (prop_rng.random() * 2 - 1) * half
+        y = terrain.surface_height(x, z)
+        if not 15.0 <= y <= 28.0:
+            continue
+        slope = terrain.sample_slope(x, z)
+        if not 0.06 <= slope <= 0.48:
+            continue
+        outcrops += 1
+        base_yaw = prop_rng.random() * tau
+        bw = 0.85 + prop_rng.random() * 0.70
+        bh = 0.52 + prop_rng.random() * 0.40
+        bd = 0.78 + prop_rng.random() * 0.57
+        tone = 0.48 + prop_rng.random() * 0.08
+        parts["rock"].append(
+            Instance(
+                (x, y + bh * 0.34, z),
+                (bw, bh, bd),
+                (tone, tone * 1.01, tone * 1.04),
+                base_yaw,
+            )
+        )
+        flanks = 1 + int(prop_rng.random() * 2)
+        for k in range(flanks):
+            ang = base_yaw + 1.4 + k * 2.1
+            dist = bw * (0.65 + 0.25 * prop_rng.random())
+            fx = x + sin(ang) * dist
+            fz = z + cos(ang) * dist
+            fy = terrain.surface_height(fx, fz)
+            fs = 0.36 + prop_rng.random() * 0.42
+            ft = tone - 0.04 + prop_rng.random() * 0.05
+            parts["rock"].append(
+                Instance(
+                    (fx, fy + fs * 0.26, fz),
+                    (fs * 1.15, fs * 0.65, fs * 0.92),
+                    (ft, ft, ft * 1.03),
+                    ang,
+                )
+            )
+
+    # 2. Mossy fallen forest logs
+    logs = 0
+    for _ in range(650):
+        if logs >= 50:
+            break
+        x = (prop_rng.random() * 2 - 1) * half
+        z = (prop_rng.random() * 2 - 1) * half
+        y = terrain.surface_height(x, z)
+        if not 3.0 <= y <= 14.0:
+            continue
+        if terrain.sample_slope(x, z) >= 0.14:
+            continue
+        if not _clear_of_features(x, z):
+            continue
+        angle = prop_rng.random() * tau
+        radius = 0.16 + prop_rng.random() * 0.08
+        half_len = 0.95 + prop_rng.random() * 0.70
+        ex = sin(angle) * half_len * 0.85
+        ez = cos(angle) * half_len * 0.85
+        y_a = terrain.surface_height(x + ex, z + ez)
+        y_b = terrain.surface_height(x - ex, z - ez)
+        if abs(y_a - y_b) > 0.36 or min(y_a, y_b) < 2.2:
+            continue
+        logs += 1
+        y_log = min(y, y_a, y_b) + radius * 0.56
+        parts["trunk"].append(
+            Instance(
+                (x, y_log, z),
+                (radius, half_len, radius),
+                (0.29, 0.21, 0.14),
+                angle,
+                pi * 0.5,
+            )
+        )
+        for sign in (-0.42, 0.38):
+            mx = x + sin(angle) * half_len * sign
+            mz = z + cos(angle) * half_len * sign
+            parts["rock"].append(
+                Instance(
+                    (mx, y_log + radius * 0.85, mz),
+                    (radius * 1.15, radius * 0.55, radius * 1.45),
+                    (0.22, 0.39, 0.16),
+                    angle + 0.3,
+                )
+            )
+
+    # 3. Riverbank and estuary reeds
+    if terrain.river_edges:
+        thresh = max(1, terrain.params.river_threshold)
+        reeds = 0
+        for idx, (first, second, flow) in enumerate(terrain.river_edges[::4]):
+            if reeds >= 90:
+                break
+            x0, y0, z0 = terrain.vertices_flat[first]
+            x1, y1, z1 = terrain.vertices_flat[second]
+            y_mid = 0.5 * (y0 + y1)
+            if not 0.25 <= y_mid <= 5.5:
+                continue
+            dx, dz = x1 - x0, z1 - z0
+            span = hypot(dx, dz)
+            if span < 1e-5:
+                continue
+            width = min(2.45, 0.36 + 0.42 * sqrt(max(0.0, flow / thresh)) + (0.85 if y_mid < 2.8 else 0.0))
+            side = 1.0 if (idx & 1) == 0 else -1.0
+            lat = width + 0.35 + prop_rng.random() * 0.60
+            cx = 0.5 * (x0 + x1) + (dz / span) * side * lat
+            cz = 0.5 * (z0 + z1) - (dx / span) * side * lat
+            ry = terrain.surface_height(cx, cz)
+            if not 0.15 <= ry <= y_mid + 1.4:
+                continue
+            reeds += 1
+            for k in range(3):
+                ang = k * 2.094 + prop_rng.random() * 0.5
+                rx = cx + 0.18 * cos(ang)
+                rz = cz + 0.18 * sin(ang)
+                base_y = terrain.surface_height(rx, rz)
+                if base_y < 0.10:
+                    continue
+                h = 0.46 + 0.26 * prop_rng.random()
+                parts["cone"].append(
+                    Instance(
+                        (rx, base_y + h * 0.45, rz),
+                        (0.042, h * 0.52, 0.042),
+                        (0.30, 0.44, 0.15),
+                        ang,
+                        0.15,
+                    )
+                )
+                parts["rock"].append(
+                    Instance(
+                        (rx + 0.05 * sin(ang), base_y + h * 0.96, rz + 0.05 * cos(ang)),
+                        (0.062, 0.092, 0.058),
+                        (0.36, 0.23, 0.12),
+                        ang,
+                        0.15,
+                    )
+                )

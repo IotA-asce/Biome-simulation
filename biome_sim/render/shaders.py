@@ -244,16 +244,43 @@ void main() {
         float floor = texture(height_map, (uv * (g - 1.0) + 0.5) / g).r;
         float depth = max(0.0, world.y-floor);
         vec2 p = world.xz;
-        float wave_x = 0.035*cos(p.x*3.1+p.y*1.2-time*1.6);
-        float wave_z = 0.035*sin(p.y*3.7-p.x*.7+time*1.2);
-        n = normalize(vec3(wave_x,1.0,wave_z));
+        vec2 flow_vec = n.xz;
+        float flow_mag = length(flow_vec);
+        float foam = 0.0;
+        float streak = 0.0;
+        if (flow_mag > 0.02) {
+            vec2 flow_dir = flow_vec / flow_mag;
+            vec2 cross_dir = vec2(-flow_dir.y, flow_dir.x);
+            float rapid = smoothstep(0.32, 0.60, flow_mag);
+            float along = dot(p, flow_dir) - time * (1.65 + 2.6 * rapid);
+            float across = dot(p, cross_dir);
+            float wave_a = cos(along * 3.4 + sin(across * 2.2) * 0.7);
+            float wave_b = sin(across * 4.0 - along * 1.7);
+            vec2 grad = flow_dir * (0.042 * wave_a) + cross_dir * (0.030 * wave_b);
+            n = normalize(vec3(grad.x, 1.0, grad.y));
+            float advect = noise(p * 1.65 - flow_dir * time * (1.8 + 1.4 * rapid));
+            streak = smoothstep(0.52, 0.88, advect * 0.55 + detail_noise(vec2(across * 1.8, along * 0.45)) * 0.45);
+            float churn = 0.6 * noise(p * 3.1 - flow_dir * time * 3.1) + 0.4 * detail_noise(vec2(across * 2.6, along * 1.4));
+            float bank_foam = (1.0 - smoothstep(0.01, 0.12, depth)) * 0.18;
+            foam = clamp(
+                rapid * smoothstep(0.50, 0.84, churn) * 0.75 + bank_foam * (0.30 + 0.70 * rapid),
+                0.0,
+                0.68
+            );
+        } else {
+            float wave_x = 0.035*cos(p.x*3.1+p.y*1.2-time*1.6);
+            float wave_z = 0.035*sin(p.y*3.7-p.x*.7+time*1.2);
+            n = normalize(vec3(wave_x,1.0,wave_z));
+        }
         vec3 view = normalize(eye-world);
         float grazing = pow(1.0-abs(dot(view,n)), 3.0);
         float glitter = pow(max(0.0, dot(reflect(-sun_direction,n),view)), 39.0);
         float shallow = 1.0-smoothstep(.01,.26,depth);
         vec3 bank = vec3(.36,.35,.21)*(0.83+0.20*noise(p*4.0));
         vec3 pool = mix(color,bank,shallow*.68)*(.56+.36*sun_power);
+        pool = mix(pool, pool * vec3(.88, 1.04, 1.08) + vec3(.04, .06, .08), streak * .26);
         pool = mix(pool, haze, .16+.45*grazing);
+        pool = mix(pool, vec3(.86, .92, .95) * (.68 + .32 * sun_power), foam * .72);
         pool += vec3(.85,.78,.56)*glitter*.76*sun_power;
         frag = vec4(mix(pool,haze,fog),1.0);
         return;
