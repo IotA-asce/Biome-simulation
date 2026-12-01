@@ -1,15 +1,24 @@
 """Visible flight, plumage, and landing poses for coastal bird colonies."""
 
-from math import atan2, cos, hypot, sin
+from math import atan2, cos, hypot, pi, sin, tau
 
 from biome_sim.birds import CoastalBirds, Flight
 from biome_sim.render.mesh import Instance
 
 
+def _angle_diff(target: float, current: float) -> float:
+    return (target - current + pi) % tau - pi
+
+
 def draw_coastal_birds(
-    parts: dict[str, list[Instance]], life: CoastalBirds, time: float, elapsed: float
+    parts: dict[str, list[Instance]],
+    life: CoastalBirds,
+    time: float,
+    elapsed: float,
+    step_dt: float = 0.125,
 ) -> None:
     ivory, slate, bill = (0.86, 0.86, 0.76), (0.20, 0.26, 0.29), (0.79, 0.52, 0.18)
+    alpha = min(1.0, max(0.0, elapsed / max(1e-6, step_dt)))
     for colony in life.colonies:
         nx, ny, nz = colony.nest
         parts["rock"].append(
@@ -26,21 +35,27 @@ def draw_coastal_birds(
                 )
             )
         for bird in colony.birds:
-            vx, vy, vz = bird.velocity
-            x, y, z = (
-                pos + vel * elapsed for pos, vel in zip(bird.position, bird.velocity)
-            )
-            y = max(y, life.terrain.surface_height(x, z) + 0.31)
-            speed = hypot(vx, vz)
-            yaw = atan2(vx, vz) if speed > 0.05 else bird.id * 2.4
-            pitch = atan2(vy, max(0.65, speed)) * 0.83
-            sy, cy = sin(yaw), cos(yaw)
-            sp, cp = sin(pitch), cos(pitch)
-            bank = bird.bank
-            sb, cb = sin(bank), cos(bank)
-            size = 0.54 + 0.46 * min(1, bird.age / 27)
             roost = bird.flight == Flight.ROOST
             diving = bird.flight == Flight.DIVE
+            bx0, by0, bz0 = bird.prev_position
+            bx1, by1, bz1 = bird.position
+            x = bx0 + (bx1 - bx0) * alpha
+            y = by0 + (by1 - by0) * alpha
+            z = bz0 + (bz1 - bz0) * alpha
+            y = max(y, life.terrain.surface_height(x, z) + 0.31)
+            yaw = bird.prev_yaw + _angle_diff(bird.yaw, bird.prev_yaw) * alpha
+            pitch = bird.prev_pitch + (bird.pitch - bird.prev_pitch) * alpha
+            bank = bird.prev_bank + (bird.bank - bird.prev_bank) * alpha
+            sy, cy = sin(yaw), cos(yaw)
+            sp, cp = sin(pitch), cos(pitch)
+            sb, cb = sin(bank), cos(bank)
+            size = 0.54 + 0.46 * min(1, bird.age / 27)
+            glide = bird.glide_blend
+            freq = 7.8 if bird.flight != Flight.PATROL else 5.2
+            phase = bird.wing_phase + (alpha - 1.0) * step_dt * freq * (1.0 - 0.78 * glide)
+            if not roost:
+                # Subtle aerodynamic heave opposing wing downstroke when flapping
+                y -= size * 0.045 * cos(phase) * (1.0 - glide)
 
             def part(
                 shape,
@@ -92,13 +107,9 @@ def draw_coastal_birds(
                     )
                     part("rock", side * 0.10, -0.18, 0.10, (0.063, 0.044, 0.12), bill)
                 else:
-                    if bird.gliding:
-                        stroke = 0.08 * sin(time * 2.1 + bird.id * 1.91)
-                        amplitude = 1.0
-                    else:
-                        frequency = 7.8 if bird.flight != Flight.PATROL else 5.2
-                        stroke = sin(time * frequency + bird.id * 1.91)
-                        amplitude = 0.26 if diving else 0.56
+                    flap_amp = (1.0 - glide) * (0.24 if diving else 0.56) + glide * 0.07
+                    dihedral = 0.12 * glide
+                    stroke = sin(phase) * flap_amp + dihedral
                     wing = "wing_left" if side < 0 else "wing_right"
                     part(
                         wing,
@@ -107,7 +118,7 @@ def draw_coastal_birds(
                         -0.08,
                         ((0.40 if diving else 1.0), 1, 0.93),
                         slate,
-                        roll=side * stroke * amplitude,
+                        roll=side * stroke,
                     )
                     part(
                         wing,
@@ -116,7 +127,7 @@ def draw_coastal_birds(
                         -0.07,
                         ((0.22 if diving else 0.56), 1, 0.75),
                         ivory,
-                        roll=side * stroke * amplitude,
+                        roll=side * stroke,
                     )
             if bird.carrying:
                 part(

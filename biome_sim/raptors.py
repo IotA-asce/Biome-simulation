@@ -4,13 +4,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from math import cos, hypot, sin
+from math import atan2, cos, hypot, pi, sin, tau
 
 from biome_sim.core.prng import Mulberry32
 from biome_sim.habitat import Cell, Habitat
 from biome_sim.terrain.terrain import Terrain
 
 Point = tuple[float, float, float]
+
+
+def _angle_diff(target: float, current: float) -> float:
+    return (target - current + pi) % tau - pi
 
 
 class RaptorFlight(StrEnum):
@@ -32,6 +36,14 @@ class Hawk:
     cooldown: float = 18.0
     perch_time: float = 0.0
     roost: Point = (0.0, 10.0, 0.0)
+    prev_position: Point = (0.0, 10.0, 0.0)
+    yaw: float = 0.0
+    prev_yaw: float = 0.0
+    pitch: float = 0.0
+    prev_pitch: float = 0.0
+    prev_bank: float = 0.0
+    glide_blend: float = 1.0
+    wing_phase: float = 0.0
 
 
 class IslandHawks:
@@ -73,14 +85,21 @@ class IslandHawks:
         for i, roost in enumerate(chosen):
             x, y, z = roost
             angle = i * 2.7 + 0.5
+            pos = (x + cos(angle) * 6.0, y + 11.0, z + sin(angle) * 6.0)
+            vel = (cos(angle + 1.57) * 6.5, 0.0, sin(angle + 1.57) * 6.5)
+            init_yaw = atan2(vel[0], vel[2])
             self.hawks.append(
                 Hawk(
                     id=i + 1,
-                    position=(x + cos(angle) * 6.0, y + 11.0, z + sin(angle) * 6.0),
-                    velocity=(cos(angle + 1.57) * 6.5, 0.0, sin(angle + 1.57) * 6.5),
+                    position=pos,
+                    velocity=vel,
                     hunger=0.22 + 0.14 * i,
                     roost=roost,
                     cooldown=18.0 + 10.0 * i,
+                    prev_position=pos,
+                    yaw=init_yaw,
+                    prev_yaw=init_yaw,
+                    wing_phase=(i * 1.4) % tau,
                 )
             )
 
@@ -104,17 +123,23 @@ class IslandHawks:
         """Advance hawks; return any caught rabbits to remove in LifeSimulation."""
         caught_rabbits = []
         for hawk in self.hawks:
+            hawk.prev_position = hawk.position
+            hawk.prev_yaw = hawk.yaw
+            hawk.prev_pitch = hawk.pitch
+            hawk.prev_bank = hawk.bank
             hawk.cooldown = max(0.0, hawk.cooldown - dt)
             hawk.hunger = min(0.95, hawk.hunger + dt * 0.0028)
 
             if light < 0.20 or rain > 0.85 or hawk.perch_time > 0:
                 hawk.perch_time = max(0.0, hawk.perch_time - dt)
                 hawk.flight = RaptorFlight.PERCH
-                self._fly_to(hawk, hawk.roost, dt, speed=6.8, max_bank=0.45)
+                self._fly_to(hawk, hawk.roost, dt, time, speed=6.8, max_bank=0.45)
                 if hypot(*(a - b for a, b in zip(hawk.position, hawk.roost))) < 1.2:
                     hawk.position = hawk.roost
                     hawk.velocity = (0.0, 0.0, 0.0)
                     hawk.bank = 0.0
+                    hawk.pitch = 0.0
+                    hawk.glide_blend = 0.0
                 continue
 
             if (hawk.hunger >= 0.36 and hawk.cooldown <= 0) or hawk.flight == RaptorFlight.STOOP:
@@ -127,7 +152,7 @@ class IslandHawks:
                     hawk.target_cell = prey.cell
                     px, pz = self.habitat.position(prey.cell)
                     py = (self.terrain.surface_height(px, pz) if self.terrain else self.habitat.land[prey.cell].elevation) + 0.45
-                    self._fly_to(hawk, (px, py, pz), dt, speed=11.2, stooping=True, max_bank=0.55)
+                    self._fly_to(hawk, (px, py, pz), dt, time, speed=11.2, stooping=True, max_bank=0.55)
                     if hypot(hawk.position[0] - px, hawk.position[2] - pz) < 1.35 and abs(hawk.position[1] - py) < 1.25:
                         if not prey.sheltered and prey not in caught_rabbits:
                             caught_rabbits.append(prey)
@@ -155,7 +180,7 @@ class IslandHawks:
                         fy = (self.terrain.surface_height(fx, fz) if self.terrain else self.habitat.land[site].elevation) + 0.35
                         hawk.flight = RaptorFlight.STOOP
                         hawk.target_cell = site
-                        self._fly_to(hawk, (fx, fy, fz), dt, speed=10.2, stooping=True)
+                        self._fly_to(hawk, (fx, fy, fz), dt, time, speed=10.2, stooping=True)
                         if hypot(hawk.position[0] - fx, hawk.position[2] - fz) < 1.4 and abs(hawk.position[1] - fy) < 1.3:
                             idx = next((i for i, f in enumerate(wetland.frogs) if not f.sheltered), None)
                             if idx is not None:
@@ -177,7 +202,7 @@ class IslandHawks:
             goal_z = rz + 24.0 * sin(phase)
             ground = self.terrain.surface_height(hawk.position[0], hawk.position[2]) if self.terrain else 3.0
             goal_y = max(ground + 9.0, ry + 9.5 + 2.2 * sin(phase * 0.9))
-            self._fly_to(hawk, (goal_x, goal_y, goal_z), dt, speed=7.0, max_bank=0.52)
+            self._fly_to(hawk, (goal_x, goal_y, goal_z), dt, time, speed=7.0, max_bank=0.52)
 
         return caught_rabbits
 
@@ -211,6 +236,7 @@ class IslandHawks:
         hawk: Hawk,
         goal: Point,
         dt: float,
+        time: float = 0.0,
         *,
         speed: float,
         stooping: bool = False,
@@ -220,19 +246,32 @@ class IslandHawks:
         tx, ty, tz = goal
         dx, dy, dz = tx - x, ty - y, tz - z
         h_dist = hypot(dx, dz)
-        ratio = min(1.5, speed / max(0.15, h_dist))
-        px, _, pz = hawk.velocity
-        blend = 0.36 if stooping else 0.18
-        vx = px + (dx * ratio - px) * blend
-        vz = pz + (dz * ratio - pz) * blend
-        h_mag = hypot(vx, vz)
-        if h_mag > speed:
-            vx *= speed / h_mag
-            vz *= speed / h_mag
+        target_speed = speed
+        if hawk.flight == RaptorFlight.PERCH and h_dist < 5.0:
+            target_speed = max(2.2, min(speed, h_dist * 1.4))
 
-        turn = (px * (vz - pz) - pz * (vx - px)) / max(1.0, hypot(px, pz) * dt)
-        target_bank = max(-max_bank, min(max_bank, turn * 0.16))
-        hawk.bank += (target_bank - hawk.bank) * min(1.0, 5.0 * dt)
+        px, _, pz = hawk.velocity
+        prev_h = hypot(px, pz)
+        want_yaw = atan2(dx, dz) if h_dist > 0.05 else hawk.yaw
+        if prev_h < 0.35:
+            cur_yaw = want_yaw
+            hawk.prev_yaw = want_yaw
+        else:
+            cur_yaw = atan2(px, pz)
+        max_turn = (3.4 if stooping else (3.0 if hawk.flight == RaptorFlight.PERCH else 1.65)) * dt
+        dyaw = max(-max_turn, min(max_turn, _angle_diff(want_yaw, cur_yaw)))
+        new_yaw = (cur_yaw + dyaw) % tau
+        cur_speed = (
+            target_speed * 0.65
+            if prev_h < 0.35
+            else prev_h + (target_speed - prev_h) * min(1.0, 4.0 * dt)
+        )
+        vx = sin(new_yaw) * cur_speed
+        vz = cos(new_yaw) * cur_speed
+
+        yaw_rate = dyaw / max(1e-4, dt)
+        target_bank = max(-max_bank, min(max_bank, -yaw_rate * 0.28))
+        hawk.bank += (target_bank - hawk.bank) * min(1.0, 5.5 * dt)
 
         nx = x + vx * dt
         nz = z + vz * dt
@@ -242,3 +281,16 @@ class IslandHawks:
         ny = max(min_y, y + rise * dt)
         hawk.position = nx, ny, nz
         hawk.velocity = (nx - x) / dt, (ny - y) / dt, (nz - z) / dt
+        horiz = hypot(hawk.velocity[0], hawk.velocity[2])
+        hawk.yaw = atan2(hawk.velocity[0], hawk.velocity[2]) if horiz > 0.05 else new_yaw
+        hawk.pitch = atan2(hawk.velocity[1], max(0.7, horiz)) * 0.75
+
+        wants_glide = stooping or (
+            hawk.flight != RaptorFlight.PERCH and sin(time * 0.7 + hawk.id) > -0.25
+        )
+        max_dg = 1.4 * dt
+        dg = max(-max_dg, min(max_dg, (1.0 if wants_glide else 0.0) - hawk.glide_blend))
+        hawk.glide_blend = max(0.0, min(1.0, hawk.glide_blend + dg))
+        hawk.wing_phase = (
+            hawk.wing_phase + dt * 4.5 * (1.0 - 0.80 * hawk.glide_blend)
+        ) % (tau * 1024)
