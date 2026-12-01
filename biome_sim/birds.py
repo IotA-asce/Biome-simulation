@@ -14,7 +14,7 @@ FLOCK_SEP_RADIUS = 3.0
 FLOCK_ALIGN_RADIUS = 11.5
 FLOCK_COH_RADIUS = 16.0
 RECRUIT_RADIUS = 20.0
-MAX_COLONY_BIRDS = 7
+MAX_COLONY_BIRDS = 9
 
 
 class Flight(StrEnum):
@@ -83,6 +83,7 @@ class CoastalBirds:
                     continue
                 sites.append((x, y, z))
         sites.sort(key=lambda site: self.rng.random())
+        max_colonies = 6 if terrain.params.size >= 300.0 else 3
         for nest in sites:
             if any(
                 hypot(nest[0] - other.nest[0], nest[2] - other.nest[2]) < 26
@@ -93,7 +94,7 @@ class CoastalBirds:
             self.colonies.append(colony)
             for female in (True, False, True, False):
                 self._hatch(colony, female, self._random(42, 126))
-            if len(self.colonies) >= 3:
+            if len(self.colonies) >= max_colonies:
                 break
 
     def _random(self, low: float, high: float) -> float:
@@ -133,21 +134,28 @@ class CoastalBirds:
         self.splashes = [
             (sx, sz, st) for sx, sz, st in self.splashes if 0.0 <= time - st <= 2.0
         ]
-        flock_snapshot = [
-            (
-                bird.id,
-                bird.position[0],
-                bird.position[1],
-                bird.position[2],
-                bird.velocity[0],
-                bird.velocity[1],
-                bird.velocity[2],
-                bird.flight,
-            )
-            for colony in self.colonies
-            for bird in colony.birds
-            if bird.flight != Flight.ROOST and bird.age >= 16
-        ]
+        flock_grid: dict[
+            tuple[int, int],
+            list[tuple[int, float, float, float, float, float, float, Flight]],
+        ] = {}
+        cell_size = FLOCK_COH_RADIUS
+        for colony in self.colonies:
+            for bird in colony.birds:
+                if bird.flight != Flight.ROOST and bird.age >= 16:
+                    bx, by, bz = bird.position
+                    entry = (
+                        bird.id,
+                        bx,
+                        by,
+                        bz,
+                        bird.velocity[0],
+                        bird.velocity[1],
+                        bird.velocity[2],
+                        bird.flight,
+                    )
+                    flock_grid.setdefault(
+                        (int(bx // cell_size), int(bz // cell_size)), []
+                    ).append(entry)
         for colony in self.colonies:
             colony.nest_cooldown = max(0.0, colony.nest_cooldown - dt)
             for bird in colony.birds:
@@ -161,7 +169,7 @@ class CoastalBirds:
             self.deaths += len(colony.birds) - len(alive)
             colony.birds = alive
             for bird in alive:
-                self._act(bird, colony, dt, time, light, rain, flock_snapshot)
+                self._act(bird, colony, dt, time, light, rain, flock_grid)
             sexes = {
                 bird.female for bird in alive if bird.age >= 30 and bird.hunger < 0.70
             }
@@ -238,7 +246,10 @@ class CoastalBirds:
     def _flock_bias(
         self,
         bird: Bird,
-        flock_snapshot: list[tuple[int, float, float, float, float, float, float, Flight]],
+        flock_grid: dict[
+            tuple[int, int],
+            list[tuple[int, float, float, float, float, float, float, Flight]],
+        ],
         *,
         recruit: bool,
     ) -> tuple[float, float, float, Point | None]:
@@ -251,33 +262,37 @@ class CoastalBirds:
         best_dive: Point | None = None
         best_dive_d2 = RECRUIT_RADIUS * RECRUIT_RADIUS
 
-        for oid, ox, oy, oz, ovx, ovy, ovz, oflight in flock_snapshot:
-            if oid == bird.id:
-                continue
-            dx, dy, dz = ox - bx, oy - by, oz - bz
-            d2 = dx * dx + dy * dy + dz * dz
-            if d2 < 1e-6:
-                continue
-            dist = hypot(dx, dy, dz)
-            if dist < FLOCK_SEP_RADIUS:
-                rep = ((FLOCK_SEP_RADIUS - dist) / FLOCK_SEP_RADIUS) / dist
-                gain = 14.0 if dist < 1.8 else 4.2
-                sep_x -= dx * rep * gain
-                sep_y -= dy * rep * (5.0 if dist < 1.8 else 2.0)
-                sep_z -= dz * rep * gain
-            if dist < FLOCK_ALIGN_RADIUS and oflight in (Flight.PATROL, Flight.HUNT):
-                ali_x += ovx
-                ali_y += ovy
-                ali_z += ovz
-                n_align += 1
-            if dist < FLOCK_COH_RADIUS and oflight in (Flight.PATROL, Flight.HUNT):
-                coh_x += ox
-                coh_y += oy
-                coh_z += oz
-                n_coh += 1
-            if recruit and oflight == Flight.DIVE and d2 < best_dive_d2:
-                best_dive_d2 = d2
-                best_dive = (ox, oy, oz)
+        cx, cz = int(bx // FLOCK_COH_RADIUS), int(bz // FLOCK_COH_RADIUS)
+        reach = 2 if recruit else 1
+        for gx in range(cx - reach, cx + reach + 1):
+            for gz in range(cz - reach, cz + reach + 1):
+                for oid, ox, oy, oz, ovx, ovy, ovz, oflight in flock_grid.get((gx, gz), ()):
+                    if oid == bird.id:
+                        continue
+                    dx, dy, dz = ox - bx, oy - by, oz - bz
+                    d2 = dx * dx + dy * dy + dz * dz
+                    if d2 < 1e-6:
+                        continue
+                    dist = hypot(dx, dy, dz)
+                    if dist < FLOCK_SEP_RADIUS:
+                        rep = ((FLOCK_SEP_RADIUS - dist) / FLOCK_SEP_RADIUS) / dist
+                        gain = 14.0 if dist < 1.8 else 4.2
+                        sep_x -= dx * rep * gain
+                        sep_y -= dy * rep * (5.0 if dist < 1.8 else 2.0)
+                        sep_z -= dz * rep * gain
+                    if dist < FLOCK_ALIGN_RADIUS and oflight in (Flight.PATROL, Flight.HUNT):
+                        ali_x += ovx
+                        ali_y += ovy
+                        ali_z += ovz
+                        n_align += 1
+                    if dist < FLOCK_COH_RADIUS and oflight in (Flight.PATROL, Flight.HUNT):
+                        coh_x += ox
+                        coh_y += oy
+                        coh_z += oz
+                        n_coh += 1
+                    if recruit and oflight == Flight.DIVE and d2 < best_dive_d2:
+                        best_dive_d2 = d2
+                        best_dive = (ox, oy, oz)
 
         vx, vy, vz = bird.velocity
         steer_x = sep_x
@@ -303,7 +318,10 @@ class CoastalBirds:
         time: float,
         light: float,
         rain: float,
-        flock_snapshot: list[tuple[int, float, float, float, float, float, float, Flight]],
+        flock_grid: dict[
+            tuple[int, int],
+            list[tuple[int, float, float, float, float, float, float, Flight]],
+        ],
     ) -> None:
         if bird.age < 16:
             return
@@ -318,7 +336,7 @@ class CoastalBirds:
             return
 
         sep_x, sep_y, sep_z, recruit_dive = self._flock_bias(
-            bird, flock_snapshot, recruit=bird.hunger >= 0.24
+            bird, flock_grid, recruit=bird.hunger >= 0.24
         )
         hunt_threshold = 0.34 if colony.provisions < 0.50 else 0.38
         if bird.hunger >= hunt_threshold or bird.flight == Flight.DIVE:

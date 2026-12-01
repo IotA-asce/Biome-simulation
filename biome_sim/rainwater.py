@@ -55,6 +55,7 @@ class RainPools:
             if rim - center > 0.11:
                 candidates.append((rim - center, (col, row), center))
 
+        max_basins = 7 if terrain.params.size >= 300.0 else 4
         for depth, (col, row), floor in sorted(candidates, reverse=True):
             if any((col - c) ** 2 + (row - r) ** 2 < 140 for c, r in self.basins):
                 continue
@@ -66,7 +67,7 @@ class RainPools:
                     if distance <= 3.15 and cell in habitat.land:
                         influence.append((cell, 0.13 * (1 - distance / 3.3)))
             self.basins[col, row] = Basin(floor, depth - 0.025, tuple(influence))
-            if len(self.basins) == 4:
+            if len(self.basins) == max_basins:
                 break
         self._refresh()
 

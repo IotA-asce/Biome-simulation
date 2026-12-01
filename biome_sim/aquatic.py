@@ -9,7 +9,7 @@ from math import cos, hypot, sin
 from biome_sim.core.prng import Mulberry32
 from biome_sim.terrain.terrain import Terrain
 
-MAX_SCHOOL_SIZE = 16
+MAX_SCHOOL_SIZE = 20
 Point = tuple[float, float, float]
 
 PERCEPTION_RADIUS = 6.2
@@ -86,7 +86,9 @@ class AquaticLife:
         ]
         candidates = [point for point in points if -19 <= point[1] <= -5]
         candidates.sort(key=lambda point: self.rng.random())
-        min_spacing = min(24, terrain.params.size * 0.18)
+        min_spacing = min(28, terrain.params.size * 0.14)
+        max_schools = 14 if terrain.params.size >= 300.0 else 7
+        initial_fish = 11 if terrain.params.size >= 300.0 else 9
         for x, floor, z in candidates:
             if any(
                 hypot(x - s.anchor[0], z - s.anchor[2]) < min_spacing
@@ -95,9 +97,9 @@ class AquaticLife:
                 continue
             school = School((x, max(-4.0, floor * 0.44), z))
             self.schools.append(school)
-            for _ in range(9):
+            for _ in range(initial_fish):
                 self._spawn(school, self._random(28, 72))
-            if len(self.schools) >= 7:
+            if len(self.schools) >= max_schools:
                 break
 
     def catch(self, school: School, target: Fish) -> bool:

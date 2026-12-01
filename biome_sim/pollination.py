@@ -12,7 +12,7 @@ from biome_sim.habitat import Cell, Habitat
 
 WORKER_SPEED = 8.8
 MAX_WORKERS_PER_HIVE = 6
-MAX_FLOWERS = 160
+MAX_FLOWERS = 340
 
 
 class Bloom(StrEnum):
@@ -81,7 +81,7 @@ class Pollination:
     def _populate(self) -> None:
         sites = sorted(self._available)
         sites.sort(key=lambda cell: self.rng.random())
-        hive_limit = min(6, max(1, len(sites) // 225))
+        hive_limit = min(12, max(1, len(sites) // 200))
         for cell in sites:
             if any(hypot(cell[0] - col, cell[1] - row) < 14 for col, row in self.hives):
                 continue
