@@ -490,8 +490,43 @@ def life_geometry(
         draw_fish_models(parts, sim.aquatic, sim.time + elapsed, elapsed)
     if sim.coastal is not None:
         draw_coastal_birds(parts, sim.coastal, sim.time + elapsed, elapsed)
+    _draw_ice_straits(parts, sim, sim.time + elapsed)
     _draw_atmospherics(parts, sim, terrain, sim.time + elapsed)
     return parts
+
+
+def _draw_ice_straits(parts: Parts, sim: LifeSimulation, time: float) -> None:
+    if not sim.habitat.strait_links:
+        return
+    season_phase = tau * time / SEASON_LENGTH
+    frost = max(0.0, -sin(season_phase) - 0.58) / 0.42
+    if frost < 0.35:
+        return
+    cover = min(1.0, (frost - 0.35) / 0.45)
+    seen: set[tuple[tuple[int, int], tuple[int, int]]] = set()
+    for a, dests in sim.habitat.strait_links.items():
+        for b in dests:
+            seen.add((a, b) if a < b else (b, a))
+    colors = ((0.76, 0.87, 0.93), (0.84, 0.92, 0.96))
+    for edge_index, (a, b) in enumerate(sorted(seen)):
+        ax, az = sim.habitat.position(a)
+        bx, bz = sim.habitat.position(b)
+        heading = atan2(bx - ax, bz - az)
+        for k, t in enumerate((0.16, 0.33, 0.50, 0.67, 0.84)):
+            ix = ax + (bx - ax) * t + ((k % 2) * 2 - 1) * 0.25
+            iz = az + (bz - az) * t - ((k % 2) * 2 - 1) * 0.20
+            parts["rock"].append(
+                Instance(
+                    (ix, 0.04, iz),
+                    (
+                        (0.75 + 0.14 * (k % 2)) * cover,
+                        0.11 * cover,
+                        (0.85 + 0.12 * ((k + 1) % 2)) * cover,
+                    ),
+                    colors[(edge_index + k) % 2],
+                    yaw=heading + k * 0.45,
+                )
+            )
 
 
 def _draw_atmospherics(
