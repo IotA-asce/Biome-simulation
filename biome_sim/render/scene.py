@@ -156,13 +156,13 @@ class Scene:
             self.rivers = None
         if terrain.river_edges:
             self.rivers = Batch(self.ctx, self.program, river_mesh(terrain))
-            self.rivers.upload([Instance((0, 0, 0), (1, 1, 1), (0.12, 0.42, 0.46))])
+            self.rivers.upload([Instance((0, 0, 0), (1, 1, 1), (0.11, 0.44, 0.56))])
         self.ground = Batch(self.ctx, self.program, terrain_mesh(terrain))
         self.ground.upload([Instance((0, 0, 0), (1, 1, 1), (0.3, 0.4, 0.24))])
         parts = vegetation_geometry(terrain, vegetation, sim)
         self._upload(self.static, parts)
         self._upload(self.shelters, shelter_geometry(sim, terrain))
-        span = max(870.0, terrain.params.size * 2.5)
+        span = max(1250.0, terrain.params.size * 3.2)
         self.water.upload([Instance((0, 0, 0), (span, 1, span), (0.1, 0.4, 0.5))])
         grid = terrain.params.grid
         self.height_map = self.ctx.texture(
@@ -175,7 +175,7 @@ class Scene:
         self.height_map.repeat_x = self.height_map.repeat_y = False
         self.program["terrain_size"].value = terrain.params.size
         self.program["terrain_grid"].value = grid
-        self.program["shadow_extent"].value = terrain.params.size * 0.73
+        self.program["shadow_extent"].value = terrain.params.size * 0.64
 
     @staticmethod
     def _upload(batches: dict[str, Batch], parts: Parts) -> None:
@@ -389,7 +389,9 @@ class Scene:
         self.program["pass_type"].value = 0
         self._world(show_vegetation)
         if self.rivers is not None:
+            self.program["mode"].value = 4
             self.rivers.draw()
+            self.program["mode"].value = 0
         self._draw_pools(sim)
         if wireframe:
             self.program["mode"].value = 3

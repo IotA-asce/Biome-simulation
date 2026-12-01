@@ -882,12 +882,15 @@ def vegetation_geometry(
         angle = 6.28 * rng.random()
         slope = terrain.sample_slope(x, z)
         if slope > 0.24 or y > 17:
+            if slope > 0.55:
+                continue
             size = 0.22 + 0.88 * rng.random()
+            rock_tint = (0.50, 0.52, 0.54) if y > 19.0 else (0.38, 0.37, 0.30)
             parts["rock"].append(
                 Instance(
                     (x, y + 0.15 * size, z),
                     (size, 0.62 * size, 0.87 * size),
-                    (0.38, 0.37, 0.30),
+                    rock_tint,
                     angle,
                 )
             )

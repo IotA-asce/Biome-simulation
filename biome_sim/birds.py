@@ -69,7 +69,7 @@ class CoastalBirds:
         for row in range(stride, terrain.params.grid - stride, stride):
             for col in range(stride, terrain.params.grid - stride, stride):
                 x, y, z = terrain.vertex(row, col)
-                if not 0.9 <= y <= 7.4 or terrain.sample_slope(x, z) > 0.44:
+                if not 0.9 <= y <= 13.0 or terrain.sample_slope(x, z) > 0.44:
                     continue
                 if not any(
                     terrain.sample_height(x + dx, z + dz) < -0.6
@@ -77,7 +77,7 @@ class CoastalBirds:
                 ):
                     continue
                 if not any(
-                    hypot(x - group.anchor[0], z - group.anchor[2]) < 69
+                    hypot(x - group.anchor[0], z - group.anchor[2]) < 95
                     for group in aquatic.schools
                 ):
                     continue
@@ -261,9 +261,10 @@ class CoastalBirds:
             dist = hypot(dx, dy, dz)
             if dist < FLOCK_SEP_RADIUS:
                 rep = ((FLOCK_SEP_RADIUS - dist) / FLOCK_SEP_RADIUS) / dist
-                sep_x -= dx * rep * 3.8
-                sep_y -= dy * rep * 2.0
-                sep_z -= dz * rep * 3.8
+                gain = 14.0 if dist < 1.8 else 4.2
+                sep_x -= dx * rep * gain
+                sep_y -= dy * rep * (5.0 if dist < 1.8 else 2.0)
+                sep_z -= dz * rep * gain
             if dist < FLOCK_ALIGN_RADIUS and oflight in (Flight.PATROL, Flight.HUNT):
                 ali_x += ovx
                 ali_y += ovy
@@ -334,7 +335,7 @@ class CoastalBirds:
                 aim_x = fish.x + fish.vx * lead_t
                 aim_y = fish.y + fish.vy * lead_t * 0.65
                 aim_z = fish.z + fish.vz * lead_t
-                bias = (0.0, 0.0, 0.0) if diving else (sep_x * 0.6, sep_y * 0.5, sep_z * 0.6)
+                bias = (0.0, 0.0, 0.0) if diving else (sep_x, sep_y, sep_z)
                 self._move(
                     bird,
                     (aim_x, aim_y if diving else 5.2, aim_z),
@@ -429,7 +430,7 @@ class CoastalBirds:
         ratio = min(1.65, speed / max(0.1, distance))
         prev_x, prev_y, prev_z = bird.velocity
         want_vx, want_vz = dx * ratio, dz * ratio
-        blend = 0.34 if diving else 0.24
+        blend = 0.34 if diving else (0.55 if hypot(steer_bias[0], steer_bias[2]) > 2.2 else 0.24)
         vx = prev_x + (want_vx - prev_x) * blend
         vz = prev_z + (want_vz - prev_z) * blend
         h_mag = hypot(vx, vz)

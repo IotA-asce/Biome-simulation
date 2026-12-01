@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from heapq import heappop, heappush
 from math import cos, pi, sin, sqrt
 
 from biome_sim.core.prng import Mulberry32
@@ -11,10 +12,10 @@ from biome_sim.noise.perlin2d import FbmOptions, Perlin2D
 @dataclass(frozen=True)
 class TerrainParams:
     seed: int
-    size: float = 220.0
-    grid: int = 201
-    amplitude: float = 58.0
-    frequency: float = 2.45
+    size: float = 360.0
+    grid: int = 241
+    amplitude: float = 84.0
+    frequency: float = 2.65
     sea_level01: float = 0.5
     octaves: int = 6
     lacunarity: float = 2.0
@@ -28,8 +29,8 @@ class TerrainParams:
     archipelago_uplift: float = 0.0
     ocean_depth: float = 0.20
 
-    river_threshold: int = 520
-    river_carve: float = 0.34
+    river_threshold: int = 420
+    river_carve: float = 0.52
     smooth_iters: int = 0
     smooth_strength: float = 0.0
 
@@ -134,17 +135,17 @@ class Terrain:
 
         rng = Mulberry32(p.seed ^ 0x9E3779B9)
 
-        # Blob clusters (in normalized [-1, 1] coords) to encourage one large landmass
-        # with nearby island clusters, while still letting Perlin shape the terrain.
+        # Blob clusters (in normalized [-1, 1] coords) to encourage one large continent
+        # with bays, peninsulas, and satellite islands.
         blobs: list[tuple[float, float, float, float]] = []
         # (cx, cz, radius, weight)
-        main_blob_count = 9
+        main_blob_count = 11
         for _ in range(main_blob_count):
             ang = rng.random() * 2.0 * pi
-            dist = (rng.random() ** 0.65) * 0.22
+            dist = (rng.random() ** 0.65) * 0.28
             cx = cos(ang) * dist
             cz = sin(ang) * dist
-            rad = 0.48 + 0.30 * rng.random()
+            rad = 0.44 + 0.28 * rng.random()
             wgt = 0.75 + 0.55 * rng.random()
             blobs.append((cx, cz, rad, wgt))
 
@@ -168,18 +169,20 @@ class Terrain:
             t = smoothstep(0.0, 1.0, t)
             return t
 
+        raw_land: list[list[bool]] = [[False] * g for _ in range(g)]
+        samples: list[list[tuple[float, float, float, float, float, float, float, float]]] = [
+            [(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)] * g for _ in range(g)
+        ]
+
         for r in range(g):
-            row01: list[float] = []
             z = self._z[r]
             uz = z / half
             nz = (z / p.size) * p.frequency
-
             for c in range(g):
                 x = self._x[c]
                 ux = x / half
                 nx = (x / p.size) * p.frequency
 
-                # Domain warp for terrain.
                 wx = (
                     self._perlin.fbm(nx * 0.65 + 13.1, nz * 0.65 - 9.7, opts_warp)
                     * p.warp
@@ -191,7 +194,6 @@ class Terrain:
                 nx2 = nx + wx
                 nz2 = nz + wz
 
-                # Cluster mask for "one big island + nearby clusters".
                 cu = ux + (
                     self._perlin.fbm(ux * 2.1 + 91.0, uz * 2.1 - 73.0, opts_warp)
                     * p.archipelago_warp
@@ -206,7 +208,6 @@ class Terrain:
                     b = clamp01(b * wgt)
                     cluster = 1.0 - (1.0 - cluster) * (1.0 - b)
 
-                # Fade clusters near the map edge so the archipelago stays grouped.
                 if p.archipelago_edge_fade < 1.0:
                     d_edge = sqrt(ux * ux + uz * uz)
                     t_edge = clamp01(
@@ -215,11 +216,13 @@ class Terrain:
                     )
                     edge = 1.0 - (t_edge * t_edge * (3.0 - 2.0 * t_edge))
                     cluster *= edge
-                cluster = clamp01(cluster)
-                # Treat this primarily as a land-distribution field (helps avoid dome-like islands).
-                cluster = smoothstep(0.20, 0.60, cluster)
+                cluster = smoothstep(0.08, 0.92, clamp01(cluster))
+                coast_n = self._perlin.fbm(
+                    nx2 * 0.85 + 333.0, nz2 * 0.85 - 333.0, opts_warp
+                )
+                cluster_w = clamp01(cluster + coast_n * 0.16)
+                raw_land[r][c] = cluster_w >= 0.44
 
-                # Terrain noise (generate height first; sea level applied afterwards).
                 macro = self._perlin.fbm(
                     nx2 * 0.22 + 1000.0, nz2 * 0.22 - 1000.0, opts_warp
                 )
@@ -227,37 +230,114 @@ class Terrain:
                     nx2 * 0.88 + 200.0, nz2 * 0.88 - 200.0, opts_hi
                 )
                 detail = self._perlin.fbm(nx2 * 3.25 - 40.0, nz2 * 3.25 + 40.0, opts_hi)
-
-                range_n = self._perlin.noise01(nx2 * 0.42 + 700.0, nz2 * 0.42 - 700.0)
-                range_mask = smoothstep(0.55, 0.80, range_n)
+                range_n = self._perlin.noise01(nx2 * 0.38 + 700.0, nz2 * 0.38 - 700.0)
                 ridge = self._perlin.ridged_fbm(
-                    nx2 * 1.55 + 520.0, nz2 * 1.55 - 520.0, opts_hi
+                    nx2 * 1.45 + 520.0, nz2 * 1.45 - 520.0, opts_hi
                 )
-                mountains = max(0.0, ridge - 0.35) ** 1.35
-                mountains *= range_mask
-
+                plateau_n = self._perlin.noise01(
+                    nx2 * 0.36 - 410.0, nz2 * 0.36 + 290.0
+                )
                 seabed = self._perlin.fbm(
                     nx2 * 0.35 - 1100.0, nz2 * 0.35 + 1100.0, opts_warp
                 )
-
-                # Turn the cluster field into an organic shoreline mask.
-                coast_n = self._perlin.fbm(
-                    nx2 * 0.85 + 333.0, nz2 * 0.85 - 333.0, opts_warp
+                samples[r][c] = (
+                    macro,
+                    hills,
+                    detail,
+                    range_n,
+                    ridge,
+                    plateau_n,
+                    seabed,
+                    cluster_w,
                 )
-                cluster_w = clamp01(cluster + coast_n * 0.18)
-                land_mask = smoothstep(0.45, 0.55, cluster_w)
-                coast_mask = land_mask**1.45
 
-                # Height-first: build a detailed heightfield, then sea-level decides water/land.
-                base = (macro * 0.06) + (hills * 0.16) + (detail * 0.07)
-                land_dh = coast_mask * (0.05 + base) + mountains * (land_mask * 0.20)
+        # Two-pass chamfer distance transform from shoreline in world meters so
+        # beaches slope gradually into ocean and plateaus/mountains rise inland.
+        inf_d = 1e6
+        d_land = [[inf_d if raw_land[r][c] else 0.0 for c in range(g)] for r in range(g)]
+        d_sea = [[0.0 if raw_land[r][c] else inf_d for c in range(g)] for r in range(g)]
+        for dist_grid in (d_land, d_sea):
+            for r in range(g):
+                for c in range(g):
+                    v = dist_grid[r][c]
+                    if v == 0.0:
+                        continue
+                    if r > 0:
+                        v = min(v, dist_grid[r - 1][c] + 1.0)
+                        if c > 0:
+                            v = min(v, dist_grid[r - 1][c - 1] + 1.41421356)
+                        if c + 1 < g:
+                            v = min(v, dist_grid[r - 1][c + 1] + 1.41421356)
+                    if c > 0:
+                        v = min(v, dist_grid[r][c - 1] + 1.0)
+                    dist_grid[r][c] = v
+            for r in range(g - 1, -1, -1):
+                for c in range(g - 1, -1, -1):
+                    v = dist_grid[r][c]
+                    if v == 0.0:
+                        continue
+                    if r + 1 < g:
+                        v = min(v, dist_grid[r + 1][c] + 1.0)
+                        if c > 0:
+                            v = min(v, dist_grid[r + 1][c - 1] + 1.41421356)
+                        if c + 1 < g:
+                            v = min(v, dist_grid[r + 1][c + 1] + 1.41421356)
+                    if c + 1 < g:
+                        v = min(v, dist_grid[r][c + 1] + 1.0)
+                    dist_grid[r][c] = v
 
-                ocean = 1.0 - land_mask
-                ocean_dh = -(ocean**1.35) * p.ocean_depth + seabed * (0.05 * ocean)
+        s_scale = max(0.32, p.size / 360.0)
+        for r in range(g):
+            row01: list[float] = []
+            for c in range(g):
+                macro, hills, detail, range_n, ridge, plateau_n, seabed, cluster_w = samples[r][c]
+                if raw_land[r][c]:
+                    dl = d_land[r][c] * step
+                    shore_ramp = smoothstep(0.0, 15.0 * s_scale, dl)
+                    foothill_gate = smoothstep(9.0 * s_scale, 26.0 * s_scale, dl)
+                    plateau_gate = smoothstep(13.0 * s_scale, 32.0 * s_scale, dl)
+                    mountain_gate = smoothstep(18.0 * s_scale, 46.0 * s_scale, dl)
 
-                dh = land_dh + ocean_dh
-                h01 = clamp01(p.sea_level01 + dh)
-                row01.append(h01)
+                    range_mask = smoothstep(0.34, 0.70, range_n)
+                    massif = smoothstep(0.44, 0.82, range_n) * 0.12
+                    mountains = (
+                        ((max(0.0, ridge - 0.16) ** 1.25) * 0.36 + massif)
+                        * range_mask
+                        * mountain_gate
+                    )
+
+                    plateau_zone = smoothstep(0.42, 0.68, plateau_n) * plateau_gate
+                    terrace_profile = (
+                        smoothstep(0.18, 0.50, plateau_zone) * 0.86
+                        + smoothstep(0.50, 0.90, plateau_zone) * 0.14
+                    )
+                    plateau_top = smoothstep(0.45, 0.82, plateau_zone)
+                    plateau_dh = (
+                        0.165 * terrace_profile * (1.0 - 0.30 * range_mask)
+                        + detail * 0.014 * plateau_top
+                    )
+
+                    plains_dh = (
+                        0.005
+                        + shore_ramp * (0.036 + macro * 0.018 + hills * 0.028)
+                        + detail * 0.008 * shore_ramp
+                    )
+                    foothill_dh = (
+                        max(0.0, hills + 0.30)
+                        * 0.115
+                        * foothill_gate
+                        * (1.0 - 0.65 * plateau_top)
+                    )
+                    dh = plains_dh + foothill_dh + plateau_dh + mountains
+                else:
+                    ds = d_sea[r][c] * step
+                    offshore = smoothstep(0.0, 26.0 * s_scale, ds)
+                    dh = (
+                        -0.004
+                        - (offshore**1.15) * p.ocean_depth
+                        + seabed * (0.04 * offshore)
+                    )
+                row01.append(clamp01(p.sea_level01 + dh))
             heights01.append(row01)
 
         self._heights01 = heights01
@@ -282,13 +362,16 @@ class Terrain:
             heights.append(row)
 
         self._heights = heights
-        self.height_min = min_y
-        self.height_max = max_y
+        self._compute_rivers()
+        self.height_min = min(min(row) for row in self._heights)
+        self.height_max = max(max(row) for row in self._heights)
         self.base_y = min(-p.amplitude * 1.35, self.height_min - p.amplitude * 0.20)
+        for r in range(g):
+            for c in range(g):
+                v01 = (self._heights[r][c] / p.amplitude) + p.sea_level01
+                self._heights01[r][c] = 0.0 if v01 < 0.0 else (1.0 if v01 > 1.0 else v01)
 
         self._compute_slope01()
-
-        self._compute_rivers()
         self._build_render_cache()
 
     def _compute_slope01(self) -> None:
@@ -624,110 +707,106 @@ class Terrain:
         p = self.params
         g = p.grid
         n = g * g
-
-        def idx(r: int, c: int) -> int:
-            return r * g + c
-
-        def rc(i: int) -> tuple[int, int]:
-            return (i // g, i % g)
-
         h = self._heights
-        down: list[int] = [-1] * n
-        heights_flat: list[float] = [0.0] * n
+        sea = self.sea_level_y
+        nbrs = (
+            (-1, 0, 1.0),
+            (1, 0, 1.0),
+            (0, -1, 1.0),
+            (0, 1, 1.0),
+            (-1, -1, 1.41421356),
+            (-1, 1, 1.41421356),
+            (1, -1, 1.41421356),
+            (1, 1, 1.41421356),
+        )
 
-        for r in range(g):
-            for c in range(g):
-                i = idx(r, c)
-                heights_flat[i] = h[r][c]
+        def trace_flow() -> tuple[list[int], list[int]]:
+            # Priority-flood pit filling guarantees every upland drop drains to sea.
+            filled = [h[r][c] for r in range(g) for c in range(g)]
+            visited = [False] * n
+            heap: list[tuple[float, int]] = []
+            for r in range(g):
+                for c in range(g):
+                    i = r * g + c
+                    if r == 0 or r == g - 1 or c == 0 or c == g - 1 or filled[i] <= sea:
+                        visited[i] = True
+                        heappush(heap, (filled[i], i))
+            while heap:
+                eh, i = heappop(heap)
+                r, c = divmod(i, g)
+                for dr, dc, _ in nbrs:
+                    rr, cc = r + dr, c + dc
+                    if 0 <= rr < g and 0 <= cc < g:
+                        ni = rr * g + cc
+                        if not visited[ni]:
+                            visited[ni] = True
+                            if filled[ni] < eh + 1e-4:
+                                filled[ni] = eh + 1e-4
+                            heappush(heap, (filled[ni], ni))
 
-        # Choose steepest downhill neighbor (8-neighborhood).
-        for r in range(g):
-            for c in range(g):
-                i = idx(r, c)
-                y0 = h[r][c]
+            down = [-1] * n
+            for i in range(n):
+                if h[i // g][i % g] <= sea:
+                    continue
+                r, c = divmod(i, g)
+                y0 = filled[i]
                 best = -1
-                best_y = y0
-                for dr in (-1, 0, 1):
-                    rr = r + dr
-                    if rr < 0 or rr >= g:
-                        continue
-                    for dc in (-1, 0, 1):
-                        if dr == 0 and dc == 0:
-                            continue
-                        cc = c + dc
-                        if cc < 0 or cc >= g:
-                            continue
-                        y1 = h[rr][cc]
-                        if y1 < best_y:
-                            best_y = y1
-                            best = idx(rr, cc)
+                best_slope = 0.0
+                for dr, dc, dist in nbrs:
+                    rr, cc = r + dr, c + dc
+                    if 0 <= rr < g and 0 <= cc < g:
+                        ni = rr * g + cc
+                        slope = (y0 - filled[ni]) / dist
+                        if slope > best_slope:
+                            best_slope = slope
+                            best = ni
                 down[i] = best
 
-        order = list(range(n))
-        order.sort(key=lambda i: heights_flat[i], reverse=True)
-        acc = [1] * n
+            order = sorted(range(n), key=lambda idx: filled[idx], reverse=True)
+            acc = [1] * n
+            for i in order:
+                if h[i // g][i % g] <= sea:
+                    continue
+                di = down[i]
+                if di != -1:
+                    acc[di] += acc[i]
+            return down, acc
 
-        for i in order:
-            di = down[i]
-            if di != -1:
-                acc[di] += acc[i]
-
-        # Carve river beds a bit for visibility.
+        _down, acc = trace_flow()
         carve = p.river_carve
         if carve > 0.0:
+            drop = [0.0] * n
+            thresh = max(1, p.river_threshold)
             for i in range(n):
-                if acc[i] >= p.river_threshold:
-                    r, c = rc(i)
-                    if h[r][c] > self.sea_level_y + 0.25:
-                        # Stronger carving for bigger rivers.
-                        amt = carve * (
-                            1.0 + (acc[i] / max(1, p.river_threshold)) * 0.35
-                        )
-                        h[r][c] -= amt
+                if acc[i] >= thresh:
+                    r, c = divmod(i, g)
+                    if h[r][c] > sea + 0.18:
+                        amt = carve * (1.0 + min(2.5, acc[i] / thresh) * 0.28)
+                        if amt > drop[i]:
+                            drop[i] = amt
+                        for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                            rr, cc = r + dr, c + dc
+                            if 0 <= rr < g and 0 <= cc < g:
+                                ni = rr * g + cc
+                                shoulder = amt * 0.28
+                                if shoulder > drop[ni]:
+                                    drop[ni] = shoulder
+            for i in range(n):
+                if drop[i] > 0.0:
+                    r, c = divmod(i, g)
+                    if h[r][c] > sea + 0.12:
+                        h[r][c] = max(sea + 0.06, h[r][c] - drop[i])
 
-        # Recompute downhill links after carving.
-        for r in range(g):
-            for c in range(g):
-                i = idx(r, c)
-                y0 = h[r][c]
-                best = -1
-                best_y = y0
-                for dr in (-1, 0, 1):
-                    rr = r + dr
-                    if rr < 0 or rr >= g:
-                        continue
-                    for dc in (-1, 0, 1):
-                        if dr == 0 and dc == 0:
-                            continue
-                        cc = c + dc
-                        if cc < 0 or cc >= g:
-                            continue
-                        y1 = h[rr][cc]
-                        if y1 < best_y:
-                            best_y = y1
-                            best = idx(rr, cc)
-                down[i] = best
-
-        heights_flat = [h[r][c] for r in range(g) for c in range(g)]
-        order.sort(key=lambda i: heights_flat[i], reverse=True)
-        acc = [1] * n
-        for i in order:
-            di = down[i]
-            if di != -1:
-                acc[di] += acc[i]
-
+        down, acc = trace_flow()
         edges: list[tuple[int, int, int]] = []
         for i in range(n):
             di = down[i]
-            if di == -1:
+            if di == -1 or acc[i] < p.river_threshold:
                 continue
-            if acc[i] < p.river_threshold:
-                continue
-            r0, c0 = rc(i)
-            if h[r0][c0] <= self.sea_level_y + 0.05:
+            r0, c0 = divmod(i, g)
+            if h[r0][c0] <= sea + 0.05:
                 continue
             edges.append((i, di, acc[i]))
-
         self.river_edges = edges
 
     def vertex(self, r: int, c: int) -> tuple[float, float, float]:

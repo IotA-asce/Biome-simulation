@@ -123,12 +123,13 @@ def _run(
 
     def center() -> None:
         cam.pitch = 0.65
+        span = terrain.params.size
         if life.focus is None:
-            cam.target, cam.distance = (0.0, 0.0, 0.0), 155.0
+            cam.target, cam.distance = (0.0, 0.0, 0.0), span * 0.74
         else:
             x, z = life.habitat.position(life.focus)
             cam.target = x, terrain.surface_height(x, z) + 1, z
-            cam.distance = 98.0
+            cam.distance = span * 0.54
 
     center()
     paused = initial_tick > 0

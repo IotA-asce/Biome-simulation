@@ -65,16 +65,39 @@ class Overview:
                         50 + round(38 * depth),
                         70 + round(29 * depth),
                     )
-                elif height < 1.6:
-                    color = (170, 162, 112)
-                else:
-                    relief = min(1.0, height / 24)
+                elif height < 1.8:
+                    color = (176, 164, 112)
+                elif height < 12.0:
+                    relief = (height - 1.8) / 10.2
                     color = (
-                        49 + round(78 * relief),
-                        96 + round(44 * relief),
-                        63 + round(44 * relief),
+                        44 + round(34 * relief),
+                        94 + round(32 * relief),
+                        54 + round(16 * relief),
                     )
+                elif height < 21.0:
+                    relief = (height - 12.0) / 9.0
+                    color = (
+                        78 + round(44 * relief),
+                        116 + round(4 * relief),
+                        68 + round(18 * relief),
+                    )
+                elif height < 27.5:
+                    relief = (height - 21.0) / 6.5
+                    color = (
+                        116 + round(38 * relief),
+                        112 + round(38 * relief),
+                        102 + round(46 * relief),
+                    )
+                else:
+                    color = (224, 232, 238)
                 self.base.set_at((col, row), color)
+        size = terrain.params.size
+        for a, b, _ in terrain.river_edges:
+            ax, _, az = terrain.vertices_flat[a]
+            bx, _, bz = terrain.vertices_flat[b]
+            p0 = (round((ax / size + 0.5) * (MAP_SIZE - 1)), round((az / size + 0.5) * (MAP_SIZE - 1)))
+            p1 = (round((bx / size + 0.5) * (MAP_SIZE - 1)), round((bz / size + 0.5) * (MAP_SIZE - 1)))
+            pygame.draw.line(self.base, (58, 152, 188), p0, p1, 1)
 
     def draw(
         self,
