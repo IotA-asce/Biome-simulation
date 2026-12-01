@@ -303,12 +303,46 @@ def animal_parts(
     part("body", 0, 0.76, 0.30, 0.194, 0.31, 0.38, back if wolf else cream, 0.18)
     part("body", 0, 0.65, -0.91, 0.18, 0.44, 0.16, back, tail_pitch)
     part("body", 0, 0.52, -1.23, 0.14, 0.21, 0.13, back if wolf else cream, tail_pitch)
-    head_y, head_z = (
-        (0.43, 0.68) if grazing else (1.0 - 0.28 * stalk, 0.52 + 0.12 * stalk)
+    howl = (
+        wolf
+        and not moving
+        and not grazing
+        and daylight(time) < 0.48
+        and sin(time * 0.65 + animal.id * 1.7) > 0.35
     )
-    part("body", 0, head_y, head_z, 0.22, 0.22, 0.30, body, 0.16)
-    part("cone", 0, head_y - 0.095, head_z + 0.25, 0.16, 0.24, 0.15, back if wolf else cream, -1.42)
-    part("body", 0, head_y - 0.13, head_z + 0.476, 0.076, 0.058, 0.06, dark)
+    head_y, head_z = (
+        (0.43, 0.68)
+        if grazing
+        else (
+            (1.16, 0.48)
+            if howl
+            else (1.0 - 0.28 * stalk, 0.52 + 0.12 * stalk)
+        )
+    )
+    head_pitch = 0.52 if howl else 0.16
+    snout_pitch = -0.82 if howl else -1.42
+    part("body", 0, head_y, head_z, 0.22, 0.22, 0.30, body, head_pitch)
+    part(
+        "cone",
+        0,
+        head_y + (0.02 if howl else -0.095),
+        head_z + (0.21 if howl else 0.25),
+        0.16,
+        0.24,
+        0.15,
+        back if wolf else cream,
+        snout_pitch,
+    )
+    part(
+        "body",
+        0,
+        head_y + (0.16 if howl else -0.13),
+        head_z + (0.38 if howl else 0.476),
+        0.076,
+        0.058,
+        0.06,
+        dark,
+    )
     for side in (-1, 1):
         part(
             "cone",
@@ -491,8 +525,41 @@ def life_geometry(
     if sim.coastal is not None:
         draw_coastal_birds(parts, sim.coastal, sim.time + elapsed, elapsed)
     _draw_ice_straits(parts, sim, sim.time + elapsed)
+    _draw_snow_tracks(parts, sim, terrain, sim.time + elapsed)
     _draw_atmospherics(parts, sim, terrain, sim.time + elapsed)
     return parts
+
+
+def _draw_snow_tracks(
+    parts: Parts, sim: LifeSimulation, terrain: Terrain, time: float
+) -> None:
+    season_phase = tau * time / SEASON_LENGTH
+    frost = max(0.0, -sin(season_phase) - 0.58) / 0.42
+    if frost <= 0.35:
+        return
+    for animal in sim.animals.values():
+        if (
+            animal.sheltered
+            or animal.previous_cell is None
+            or animal.previous_cell == animal.cell
+        ):
+            continue
+        ax, az = sim.habitat.position(animal.previous_cell)
+        bx, bz = sim.habitat.position(animal.cell)
+        yaw = atan2(bx - ax, bz - az)
+        for frac in (0.30, 0.72):
+            tx = ax + (bx - ax) * frac
+            tz = az + (bz - az) * frac
+            ty = terrain.surface_height(tx, tz)
+            if ty > 0.1:
+                parts["body"].append(
+                    Instance(
+                        (tx, ty + 0.015, tz),
+                        (0.11, 0.018, 0.13),
+                        (0.48, 0.54, 0.58),
+                        yaw,
+                    )
+                )
 
 
 def _draw_ice_straits(parts: Parts, sim: LifeSimulation, time: float) -> None:
