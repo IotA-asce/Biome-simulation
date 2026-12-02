@@ -79,3 +79,26 @@ def test_fisherian_sex_ratio_and_wolf_prey_conservation() -> None:
         sim2._catchable_prey(w, {(0, 0): [w, r]}, Counter({Species.RABBIT: 10, Species.WOLF: 1}))
         is None
     )
+
+
+def test_full_world_critical_rabbit_conservation_and_fox_floor() -> None:
+    from collections import Counter
+
+    cells = {
+        (x, z): Ground(3.0, 0.1, 0.56, ((1, 0),) if x == 0 and z == 0 else ((0, 0),))
+        for x in range(20)
+        for z in range(20)
+    }
+    full_habitat = Habitat(2.2, 0.0, cells, frozenset({(19, 19)}))
+    sim = LifeSimulation(full_habitat, 2026, populate=False)
+    wolf = sim._add_animal(Species.WOLF, Sex.MALE, (0, 0), adult=True)
+    rabbit = sim._add_animal(Species.RABBIT, Sex.FEMALE, (0, 0), adult=True)
+    fox = sim._add_animal(Species.FOX, Sex.FEMALE, (0, 0), adult=True)
+    wolf.hunger = 0.90
+
+    pop_low = Counter({Species.RABBIT: 10, Species.FOX: 18, Species.WOLF: 1})
+    assert sim._catchable_prey(wolf, {(0, 0): [wolf, rabbit]}, pop_low) is None
+    assert sim._catchable_prey(wolf, {(0, 0): [wolf, fox]}, pop_low) is None
+
+    pop_ok = Counter({Species.RABBIT: 15, Species.FOX: 18, Species.WOLF: 1})
+    assert sim._catchable_prey(wolf, {(0, 0): [wolf, rabbit]}, pop_ok) is rabbit

@@ -1213,11 +1213,13 @@ class LifeSimulation:
                 ]
             else:
                 wolf_cands = wolves
+            scarce_courting = population[Species.FOX] <= 10 and animal.urge >= 0.72
             nearby_wolf = next(
                 (
                     w
                     for w in wolf_cands
                     if not w.sheltered
+                    and (not scarce_courting or w.action == Action.HUNT)
                     and abs(w.cell[0] - cell[0]) + abs(w.cell[1] - cell[1]) <= 3
                 ),
                 None,
@@ -1407,8 +1409,15 @@ class LifeSimulation:
 
             frost = self._seasonal_frost()
             rabbit_floor = max(28, min(70, len(self.plants) // 24))
-            fox_floor = max(16, min(22, len(self.plants) // 75))
-            can_hunt_rabbits = (not wolf) or population[Species.RABBIT] > rabbit_floor or animal.hunger >= 0.84
+            fox_floor = max(20, min(26, len(self.plants) // 65))
+            critical_rabbits = len(self.habitat.land) >= 400 and population[Species.RABBIT] <= 12
+            can_hunt_rabbits = (
+                (not wolf)
+                or (
+                    not critical_rabbits
+                    and (population[Species.RABBIT] > rabbit_floor or animal.hunger >= 0.84)
+                )
+            )
             if (
                 not wolf
                 and len(self.habitat.land) >= 400
@@ -1701,18 +1710,25 @@ class LifeSimulation:
         cell = predator.cell
         wolf = predator.species == Species.WOLF
         rabbit_floor = max(28, min(70, len(self.plants) // 24))
-        fox_floor = max(16, min(22, len(self.plants) // 75))
+        fox_floor = max(20, min(26, len(self.plants) // 65))
         can_fox = (
             wolf
             and population is not None
             and predator.hunger >= 0.80
             and population[Species.FOX] >= fox_floor
         )
+        critical_rabbits = (
+            population is not None
+            and len(self.habitat.land) >= 400
+            and population[Species.RABBIT] <= 12
+        )
         can_rabbit = (
             (not wolf)
             or population is None
-            or population[Species.RABBIT] > rabbit_floor
-            or predator.hunger >= 0.84
+            or (
+                not critical_rabbits
+                and (population[Species.RABBIT] > rabbit_floor or predator.hunger >= 0.84)
+            )
         )
         if (
             not wolf
