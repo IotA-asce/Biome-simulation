@@ -12,7 +12,7 @@ from biome_sim.life import THUMP_TICKS, CarrotStage, Death, LifeSimulation, Sex,
 from biome_sim.pollination import Bloom
 from biome_sim.render.story_ui import describe_intent
 from biome_sim.scenario import Scenario
-from biome_sim.weather import daylight, season_at
+from biome_sim.weather import Season, daylight, season_at
 
 CARROT_COLORS = {
     CarrotStage.GROWING: (168, 222, 99),
@@ -182,9 +182,69 @@ def _draw_overview(
                 WATER_COLOR,
             )
         )
+    alive, total = coexistence_count(sim)
+    rows.append(
+        (
+            f"Ecosystem  {alive}/{total} species active",
+            (138, 226, 158) if alive == total else (238, 198, 118),
+        )
+    )
     if sim.scenario != Scenario.NATURAL:
         rows.insert(1, (sim.scenario.label, (240, 205, 131)))
     _panel(screen, font, rows)
+
+
+def coexistence_count(sim: LifeSimulation) -> tuple[int, int]:
+    species = {a.species for a in sim.animals.values()}
+    alive = sum(
+        (
+            Species.RABBIT in species,
+            Species.FOX in species,
+            Species.WOLF in species,
+            bool(sim.hawks and sim.hawks.hawks),
+            bool(sim.pollination.workers),
+            sim.wetlands.living > 0,
+            bool(sim.aquatic and any(s.fish for s in sim.aquatic.schools)),
+            bool(sim.coastal and any(c.birds for c in sim.coastal.colonies)),
+        )
+    )
+    return alive, 8
+
+
+def draw_ambient_badge(
+    screen: pygame.Surface,
+    font: pygame.font.Font,
+    sim: LifeSimulation,
+    seed: int,
+    speed: int,
+    paused: bool,
+) -> None:
+    season = season_at(sim.time)
+    dot_colors = {
+        Season.SPRING: (144, 222, 148),
+        Season.SUMMER: (242, 206, 108),
+        Season.AUTUMN: (236, 148, 76),
+        Season.WINTER: (176, 214, 244),
+    }
+    light = daylight(sim.time)
+    time_of_day = "Night" if light < 0.18 else "Twilight" if light < 0.45 else "Daylight"
+    alive, total = coexistence_count(sim)
+    clock = f"{int(sim.time) // 60:02}:{sim.time % 60:04.1f}"
+    rate = "Paused" if paused else f"{speed}×"
+    summary = (
+        f"{clock}  ·  {season.value}  ·  {time_of_day}  ·  "
+        f"{sim.weather.condition.title()}  ·  {rate}  ·  "
+        f"{alive}/{total} species  ·  Seed {seed}"
+    )
+    label = font.render(summary, True, (224, 235, 230))
+    width = min(screen.get_width() - 24, label.get_width() + 36)
+    height = label.get_height() + 14
+    pill = pygame.Surface((max(40, width), height), pygame.SRCALPHA)
+    pygame.draw.rect(pill, (13, 21, 24, 224), pill.get_rect(), border_radius=8)
+    pygame.draw.rect(pill, (68, 96, 88, 220), pill.get_rect(), width=1, border_radius=8)
+    pygame.draw.circle(pill, dot_colors[season], (14, height // 2), 4)
+    pill.blit(label, (26, 7), area=pygame.Rect(0, 0, max(0, width - 32), label.get_height()))
+    screen.blit(pill, (12, 12))
 
 
 def draw_life_hud(
@@ -213,6 +273,8 @@ def draw_life_hud(
         screen.get_width() >= 790 or not has_details or not show_details
     ):
         _draw_overview(screen, font, sim, seed, speed, paused, fps)
+    elif not show_metrics and show_details:
+        draw_ambient_badge(screen, font, sim, seed, speed, paused)
     if not show_details:
         return
     if animal is not None:
