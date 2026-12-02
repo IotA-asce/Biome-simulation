@@ -61,6 +61,11 @@ Carrots, rabbits, and foxes now share a multi-island seeded ecosystem with wild 
 - **Coastal Fishery & Shorebird Endurance (`aquatic.py`, `birds.py`)**: Reef-to-reef school dispersal, `8.2 m` grazing radius alignment, sustainable `>= 4`-fish fishing floor, and Fisherian shorebird colony sex balancing — lifting 2-hour (`57,600`-tick) fish & bird persistence from `13/16` & `12/16` to **`16/16` each** alongside **`16/16` frogs** and raising 2-hour all-8 coexistence from `8/16` to **`11/16` seeds**.
 - **Living Sky, Spring Petals, Cascade Mist & Soundscape (`shaders.py`, `models.py`, `soundscape.py`, `app.py`, `observer.py`)**: Sun-shower primary/secondary rainbows, Milky Way & shooting stars, underwater sunbeams, dual-crest surf foam, spring petals, highland river cascade mist, coastal surf/night crickets/morning songbird soundscape, plus `Q` landmark tour and `F9` live Markdown chronicle export.
 
+## Chapter 8 Expansion (Living Wetlands, Ambient HUD & Apex Coexistence)
+
+- **Wetland Lily Pads, Lotus Blossoms & Compact Ambient HUD (`render/frogs.py`, `render/life.py`)**: Bobbing emerald lily pads with spring/summer lotus blossoms and frog landing ripples on rain-fed pools, plus the `Ecosystem X/8 species active` health indicator and compact single-line Ambient Pill when full stats are toggled off (`I`).
+- **Apex Coexistence Conservation Guards (`life.py`)**: Full-world rabbit refuge protection (`<= 12`), raised wolf-on-fox predation floor (`20–26`), and rare-fox mating priority vs passive wolves — achieving `16/16` 2-hour survival across 6 of 8 species (`rabbits`, `hawks`, `bees`, `frogs`, `fish`, `birds`) and **`12/16` all-8 coexistence after two full simulated hours (`57,600` ticks)**.
+
 ## Definition of “Done” (v1)
 
 - Given a seed, the same terrain/vegetation layout is reproduced
