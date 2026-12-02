@@ -1,9 +1,10 @@
 """Render the life around rain pools in world space."""
 
-from math import atan2, cos, pi, sin
+from math import atan2, cos, pi, sin, tau
 
 from biome_sim.render.mesh import Instance
 from biome_sim.terrain.terrain import Terrain
+from biome_sim.weather import SEASON_LENGTH
 from biome_sim.wetlands import BroodStage, Frog, WetlandFrogs
 
 
@@ -14,14 +15,60 @@ def draw_frogs(
     time: float,
     elapsed: float,
 ) -> None:
+    season_phase = tau * time / SEASON_LENGTH
+    frost = max(0.0, -sin(season_phase) - 0.58) / 0.42
+    bloom_season = frost < 0.15 and cos(season_phase) > -0.35
     if wetlands.migration is not None:
         _frog(parts, wetlands.migration.frog, terrain, elapsed)
     for cell, site in wetlands.sites.items():
         basin = wetlands.pools.basins[cell]
+        x, z = site.center
+        if basin.fill >= 0.14:
+            wy = basin.water_surface + 0.015
+            seed_h = abs(cell[0] * 73856093 ^ cell[1] * 19349663)
+            for i in range(6):
+                ang = (i * 2.39996 + (seed_h % 13) * 0.48) % tau
+                rad = 0.48 + (i % 3) * 0.42 + ((seed_h + i * 7) % 5) * 0.08
+                lx = x + rad * cos(ang)
+                lz = z + rad * sin(ang)
+                if terrain.surface_height(lx, lz) >= basin.water_surface - 0.02:
+                    continue
+                bob = 0.008 * sin(time * 1.8 + i * 1.4)
+                pad_r = 0.21 + (i % 3) * 0.05
+                parts["rock"].append(
+                    Instance(
+                        (lx, wy + bob, lz),
+                        (pad_r, 0.018, pad_r * 0.92),
+                        (0.17, 0.44 + (i % 2) * 0.06, 0.18),
+                        yaw=ang + 0.10 * sin(time * 0.7 + i),
+                    )
+                )
+                if bloom_season and i in (0, 2, 4):
+                    petal_col = (0.96, 0.74, 0.82) if (i + seed_h) % 2 == 0 else (0.98, 0.93, 0.82)
+                    parts["body"].append(
+                        Instance((lx, wy + bob + 0.042, lz), (0.078, 0.052, 0.078), petal_col)
+                    )
+                    parts["body"].append(
+                        Instance((lx, wy + bob + 0.064, lz), (0.032, 0.036, 0.032), (0.94, 0.78, 0.24))
+                    )
         for frog in site.frogs:
             if not frog.sheltered:
                 _frog(parts, frog, terrain, elapsed)
-        x, z = site.center
+                if frog.hop > 0.78 and basin.fill >= 0.14:
+                    tx, tz = frog.target
+                    if terrain.surface_height(tx, tz) <= basin.water_surface + 0.05:
+                        spread = (frog.hop - 0.78) / 0.22
+                        ring_r = 0.16 + 0.36 * spread
+                        bead_s = 0.042 * (1.0 - 0.55 * spread)
+                        for k in range(6):
+                            ka = k * (tau / 6.0) + frog.id * 0.3
+                            parts["body"].append(
+                                Instance(
+                                    (tx + ring_r * cos(ka), basin.water_surface + 0.02, tz + ring_r * sin(ka)),
+                                    (bead_s, 0.015, bead_s),
+                                    (0.76, 0.89, 0.92),
+                                )
+                            )
         for i in range(int(site.insects)):
             angle = time * (1.1 + 0.14 * (i % 3)) + i * 2.39996
             radius = 0.47 + (i % 5) * 0.35
