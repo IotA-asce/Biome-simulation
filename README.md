@@ -73,7 +73,7 @@ Use the bottom native toolbar (`Play/Pause`, `1×`, `4×`, `12×`, `Follow`, `St
 | `Z` | Follow the most notable living lineage hero |
 | `M` | Toggle the clickable overview minimap |
 | `H` / `Shift+H` | Toggle population & weather history / cycle Land, Meadow, Wetlands, Coast, and Genetics tabs |
-| `I` / `?` | Toggle global stats HUD / show the on-screen control guide |
+| `I` / `?` | Toggle full stats (switches to compact seasonal Ambient Pill) / show the control guide |
 | `N` | Mute or resume the procedural soundscape |
 | `F5` | Save the current seed, tick, scenario, and camera view as a replay bookmark |
 | `R` | Generate a new seeded ecosystem (keeping the active scenario) |
@@ -134,6 +134,12 @@ Starting populations settle across connected archipelagos linked by seasonal sha
 - **Coastal Fishery & Shorebird 2-Hour Resilience (`aquatic.py`, `birds.py`)**: Adds reef-to-reef school dispersal from thriving donor reefs (`>= 13` fish) to depleted reefs (`<= 1` fish), widens algae grazing radius (`8.2 m`) to match orbital patrol paths on `>= 300 m` worlds, sets a sustainable shorebird fishing floor (`>= 4` fish/school), and introduces Fisherian shorebird colony sex-ratio balancing (`fish=16/16` and `birds=16/16` after two full simulated hours).
 - **Dynamic Sky, Surf Crest, Spring Petals & Cascade Mist (`render/shaders.py`, `render/models.py`)**: Renders antisolar primary and secondary sun-shower rainbow arcs during sunny rain, a night Milky Way band and periodic shooting stars, submerged underwater god-rays, dual-crest coastal surf foam, peak-spring blossom petals, and rising highland river cascade spray mist.
 - **Multi-Biome Audio & Observer Shortcuts (`soundscape.py`, `app.py`, `render/observer.py`)**: Adds procedural coastal surf swells, warm-night meadow crickets, and morning woodland songbirds alongside `Q` to tour named topographic landmarks and `F9` to export live Markdown chronicles into `chronicles/`.
+
+## Chapter 8: Living Wetland Flora, Ambient HUD & Apex Coexistence
+
+- **Wetland Lily Pads, Seasonal Lotus Blossoms & Frog Ripples (`render/frogs.py`)**: Filled rain-fed basins float gently bobbing emerald water-lily pads crowned with pink and cream lotus blossoms during spring and summer, while landing frogs kick out expanding water-ring ripple beads.
+- **Ecosystem Coexistence Indicator & Compact Ambient HUD Pill (`render/life.py`)**: Adds a live `Ecosystem X/8 species active` health indicator to the stats overview and automatically switches to a crisp single-line seasonal Ambient Pill (`Time · Season · Daylight · Weather · Speed · X/8 species · Seed`) when full stats are toggled off via `I` (with `E` preserving pure HUD-free Cinema mode).
+- **Apex Coexistence Conservation Guards (`life.py`)**: Adds a full-world critical rabbit refuge threshold (`<= 12`), raises the wolf-on-fox predation floor (`20–26`), and prioritizes mating over passive wolf flight for scarce foxes — preserving Seed 5 through bottleneck dips and achieving `16/16` 2-hour survival across 6 of 8 species with **all 8 species alive on `12/16` seeds after two full simulated hours**.
 
 ---
 
@@ -206,13 +212,15 @@ Isolate specific ecological dependencies with `--scenario`:
 
 Final pre-Episode-2 60-minute regression (`28,800` ticks across Seeds 1–16, `natural`): `fish=16/16` (46.9), `birds=15/16` (16.9), `rabbits=14/16` (112.9), `foxes=9/16` (6.8), `wolves=11/16` (4.5), `hawks=16/16` (2.0), `frogs=16/16`, `bees=16/16`, `salmon_caught=174`.
 
-### Chapter 4–7 Multi-Seed Story & Endurance Audits (`natural`)
+### Chapter 4–8 Multi-Seed Story & Endurance Audits (`natural`)
 
 - **Chapter 4 · 16-Seed 30-Minute Audit (`t=1,800s`, Seeds 1–16)**: `rabbits=16/16` (mean `307.7`), `foxes=14/16` (mean `27.0`), `wolves=16/16` (mean `16.0`), `hawks=16/16` (mean `4.7`), `bees=16/16` (mean `66.8`), `frogs=10/16` (mean `7.4`), `fish=16/16` (mean `77.4`), `birds=16/16` (mean `47.4`), all 8 species alive on `9/16` seeds. Mean emergent story activity per run: `12.4` wolf pack hunts, `30.2` territory clashes, `217.7` mate bonds, `201.5` births, `201.4` elder milestones, `1,375.0` coastal bird migrations, mean `max_gen=19.4`, `8.4` active clans. Serial 30m seed `2026` runtime: `63.37s`.
 - **Chapter 5 · 16-Seed 30-Minute Wetland & Coexistence Audit (`t=1,800s`, Seeds 1–16)**: `rabbits=16/16` (mean `327.6`), `foxes=14/16` (mean `30.1`), `wolves=15/16` (mean `17.3`), `hawks=16/16` (mean `4.7`), `bees=16/16` (mean `66.6`), `frogs=16/16` (mean `27.8`), `fish=16/16` (mean `77.4`), `birds=16/16` (mean `47.4`), with **all 8 species alive on `14/16` seeds**.
 - **Chapter 5 · 4-Seed 60-Minute Audit (`t=3,600s`, Seeds 1, 7, 42, 2026)**: Frogs survive on `4/4` seeds (`33, 21, 19, 29`), lineages reach generation `35–37`, and Seeds `1` & `42` sustain all 8 species simultaneously after one full simulated hour. Serial 30m seed `2026` runtime: `54.40s`.
 - **Chapter 6 · 16-Seed 2-Hour Endurance Audit (`t=7,200s`, `57,600` ticks, Seeds 1–16)**: `rabbits=16/16` (mean `342.8`), `foxes=13/16` (mean `28.6`), `wolves=13/16` (mean `16.2`), `hawks=16/16` (mean `4.7`), `bees=16/16` (mean `68.6`), `frogs=15/16` (mean `26.7`), `fish=13/16` (mean `24.9`), `birds=12/16` (mean `26.0`), with **all 8 species alive on `8/16` seeds** (`Seeds 1, 2, 4, 6, 11, 12, 15, 16`) after two full simulated hours, mean `max_gen=71.5` (peaking at generation `76`), mean `4.1` surviving clans, `13.4` island crossings, and `6,649.0` coastal bird migrations.
 - **Chapter 7 · 16-Seed 2-Hour Coastal Endurance Re-Audit (`t=7,200s`, `57,600` ticks, Seeds 1–16)**: `fish` jumped from `13/16` (`24.9`) to **`16/16`** (mean `139.6`), `birds` jumped from `12/16` (`26.0`) to **`16/16`** (mean `50.4`), `frogs` reached **`16/16`** (mean `29.2`), `hawks=16/16` (`4.7`), `bees=16/16` (`68.6`), `rabbits=15/16` (`322.9`), `foxes=12/16` (`26.1`), `wolves=13/16` (`15.6`), raising **all 8 species simultaneously alive at 2 hours from `8/16` to `11/16` seeds** (`Seeds 1, 2, 3, 4, 6, 8, 10, 12, 13, 14, 16`), with mean `max_gen=67.2` (peak `77`), `3.9` surviving clans, `17.7` island crossings, and `4,412.6` coastal bird migrations.
+- **Chapter 8 · 16-Seed 30-Minute Audit (`t=1,800s`, Seeds 1–16)**: `rabbits=16/16` (mean `312.4`), `foxes=14/16` (mean `29.9`), `wolves=16/16` (mean `17.9`), `hawks=16/16` (mean `4.7`), `bees=16/16` (mean `66.6`), `frogs=16/16` (mean `27.7`), `fish=16/16` (mean `112.0`), `birds=16/16` (mean `49.1`), with **all 8 species alive on `14/16` seeds**.
+- **Chapter 8 · 16-Seed 2-Hour Endurance Audit (`t=7,200s`, `57,600` ticks, Seeds 1–16)**: **Six of eight species hit `16/16` (`100%`) survival** after two full simulated hours — `rabbits=16/16` (`346.2`), `hawks=16/16` (`4.7`), `bees=16/16` (`68.6`), `frogs=16/16` (`31.1`), `fish=16/16` (`139.6`), `birds=16/16` (`50.4`), alongside `foxes=12/16` (`25.9`) and `wolves=13/16` (`15.5`), lifting **all-8 2-hour coexistence to `12/16` seeds** (`Seeds 1, 2, 3, 4, 6, 8, 10, 11, 12, 13, 14, 16`), with mean `max_gen=71.6` (peak `79`), `4.0` surviving clans, `17.1` island crossings, and `4,412.6` coastal bird migrations.
 
 ---
 
@@ -257,7 +265,7 @@ biome_sim/
 └── render/             # ModernGL shaders, instanced models, camera & HUD overlays
 ```
 
-Run the test suite (170 tests covering deterministic replay, Story Engine, social bonds, Story Director UI, braided rivers, seasonal migrations, static world props, wetland resilience, coastal reef dispersal & sustainable fishing floor, Winter Night Aurora, sun-shower rainbows, shooting stars, petals, cascade mist, surf/crickets/songbirds soundscape, `Q`/`F9` tour & live chronicle export, Cinema/screenshot/feed interactions, seasonal winter pelage molt, storm lightning/thunder, Markdown chronicle export, 3D boids, heritable genetics, hawks, wolves, warren sentinels, ice straits, wildfires, salmon runs, founding clans, atmospherics, soundscape, CLI chronicles/stories/family trees, and scenarios):
+Run the test suite (173 tests covering deterministic replay, Story Engine, social bonds, Story Director UI, braided rivers, seasonal migrations, static world props, wetland resilience & floating lily pads/lotus blossoms, compact Ambient HUD pill & 8-species coexistence counter, apex conservation guards, coastal reef dispersal & sustainable fishing floor, Winter Night Aurora, sun-shower rainbows, shooting stars, petals, cascade mist, surf/crickets/songbirds soundscape, `Q`/`F9` tour & live chronicle export, Cinema/screenshot/feed interactions, seasonal winter pelage molt, storm lightning/thunder, Markdown chronicle export, 3D boids, heritable genetics, hawks, wolves, warren sentinels, ice straits, wildfires, salmon runs, founding clans, atmospherics, soundscape, CLI chronicles/stories/family trees, and scenarios):
 
 ```bash
 .venv/bin/python -m pip install -r requirements-dev.txt
