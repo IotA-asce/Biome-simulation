@@ -56,6 +56,11 @@ Carrots, rabbits, and foxes now share a multi-island seeded ecosystem with wild 
 - **Seasonal Pelage Molt, Juvenile Proportions & Storm Atmosphere (`models.py`, `weather.py`, `shaders.py`, `scene.py`, `soundscape.py`)**: Frost-driven winter coat bleaching, larger juvenile head/ear ratios, howling wolf poses, courting tail wags, glowing wildfire ember sparks, double-pulse storm lightning sky/terrain flashes, and rolling thunder audio.
 - **Markdown Chronicle Export & 2-Hour Endurance (`story.py`, `main.py`)**: `--export-chronicle FILE` Markdown lineage/landmark/snapshot export and 16-seed 2-hour (`57,600`-tick) endurance validation (`15/16` frogs, `8/16` all-8 coexistence, `max_gen=71.5`).
 
+## Chapter 7 Expansion (Coastal Endurance, Living Sky & Multi-Biome Soundscape)
+
+- **Coastal Fishery & Shorebird Endurance (`aquatic.py`, `birds.py`)**: Reef-to-reef school dispersal, `8.2 m` grazing radius alignment, sustainable `>= 4`-fish fishing floor, and Fisherian shorebird colony sex balancing — lifting 2-hour (`57,600`-tick) fish & bird persistence from `13/16` & `12/16` to **`16/16` each** alongside **`16/16` frogs** and raising 2-hour all-8 coexistence from `8/16` to **`11/16` seeds**.
+- **Living Sky, Spring Petals, Cascade Mist & Soundscape (`shaders.py`, `models.py`, `soundscape.py`, `app.py`, `observer.py`)**: Sun-shower primary/secondary rainbows, Milky Way & shooting stars, underwater sunbeams, dual-crest surf foam, spring petals, highland river cascade mist, coastal surf/night crickets/morning songbird soundscape, plus `Q` landmark tour and `F9` live Markdown chronicle export.
+
 ## Definition of “Done” (v1)
 
 - Given a seed, the same terrain/vegetation layout is reproduced
