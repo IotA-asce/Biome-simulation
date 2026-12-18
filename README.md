@@ -9,7 +9,7 @@ Seeded Perlin noise carves islands, mountain rivers, braided deltas, lowland rai
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)](#-run-locally)
 [![OpenGL 3.3 Core](https://img.shields.io/badge/OpenGL-3.3%20Core-5586A4?logo=opengl&logoColor=white)](#-interactive-hud--story-director)
 [![Tests 173 Passing](https://img.shields.io/badge/pytest-173%20passing-2ea44f)](#-architecture--development)
-[![2h Coexistence 12/16 Seeds](https://img.shields.io/badge/2h%20All--8%20Coexistence-12%2F16%20seeds-0e8a16)](#-multi-seed-audits--2-hour-endurance)
+[![2h Coexistence 12/16 Seeds](https://img.shields.io/badge/2h%20All--8%20Coexistence-12%2F16%20seeds-0e8a16)](#endurance-audits)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 [**▶ Watch 720p HD Video**](https://github.com/IotA-asce/Biome-simulation/blob/main/docs/assets/showcase.mp4) ·
@@ -17,7 +17,7 @@ Seeded Perlin noise carves islands, mountain rivers, braided deltas, lowland rai
 [**🗺 Habitats Gallery**](#-habitats-at-a-glance) ·
 [**🌦 Seasons & Sky**](#-seasons-sky-spectacles--weather) ·
 [**🚀 Run Locally**](#-run-locally) ·
-[**📊 2-Hour Audits**](#-multi-seed-audits--2-hour-endurance)
+[**📊 2-Hour Audits**](#endurance-audits)
 
 <br/>
 
@@ -211,6 +211,8 @@ Top Dramatic Moments:
 ```
 
 </details>
+
+<a id="endurance-audits"></a>
 
 <details>
 <summary><strong>📊 Multi-Seed Audits & 2-Hour Endurance Verification (Seeds 1–16)</strong></summary>
